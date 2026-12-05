@@ -180,8 +180,8 @@ const stageHost = document.getElementById('stage')!;
 const speakerHost = document.getElementById('speaker')!;
 /** Speaker View's laser pointer, over this surface's slide while it is the audience. */
 const laser = createLaserPointer(() => stageHost.querySelector<HTMLElement>(':scope > .stage'));
-/** Speaker View's magnifier, zooming this surface's slide while it is the audience. */
-const magnifier = createStageMagnifier(() => stageHost.querySelector<HTMLElement>(':scope > .stage'));
+/** Speaker View's magnifier, zooming this surface's slide while it is the audience; the laser's dot follows the zoom. */
+const magnifier = createStageMagnifier(() => stageHost.querySelector<HTMLElement>(':scope > .stage'), () => laser.refresh());
 
 let deck: Deck | null = null;
 let themeCss = '';

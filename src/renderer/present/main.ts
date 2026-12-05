@@ -26,8 +26,8 @@ if (!root) throw new Error('missing #root');
 hideCursorWhenIdle(document.body);
 /** Speaker View's laser pointer, over this window's slide. */
 const laser = createLaserPointer(() => root.querySelector<HTMLElement>(':scope > .stage'));
-/** Speaker View's magnifier, zooming this window's slide. */
-const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'));
+/** Speaker View's magnifier, zooming this window's slide; the laser's dot follows the zoom. */
+const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'), () => laser.refresh());
 
 let player: Player | null = null;
 let session: DeckSession | null = null;

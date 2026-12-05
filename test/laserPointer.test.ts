@@ -35,7 +35,9 @@ describe('laser pointer', () => {
 
   it('centres the dot on its point, follows the slide when the window resizes, and goes away', () => {
     let box = rect(100, 50, 800, 450);
-    const laser = createLaserPointer(() => ({ getBoundingClientRect: () => box }) as HTMLElement);
+    const stage = document.createElement('div');
+    Object.defineProperty(stage, 'getBoundingClientRect', { configurable: true, value: () => box });
+    const laser = createLaserPointer(() => stage);
     const dot = document.querySelector<HTMLElement>('.laser-pointer')!;
     const centre = () => {
       const size = Number.parseFloat(dot.style.width);

@@ -45,6 +45,8 @@ export function validMagnifierView(view: unknown): MagnifierView | null {
 export interface Magnifier {
   /** Magnify the slide to a view, or show it whole again. Anything that is not a view shows it whole. */
   show(view: unknown): void;
+  /** Place it again: what it is drawn against moved without the window resizing. */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -60,12 +62,19 @@ function unzoom(stage: HTMLElement): void {
  * the player to fit its container (`fitScale`, origin top-left); the zoom is
  * worked out from the same two sizes, so it holds at any window size and is
  * placed again when the window resizes.
+ *
+ * `onPlaced` runs after every placing: the laser's dot is placed against the
+ * stage as drawn, so it must follow the zoom, whichever command came first.
  */
-export function createStageMagnifier(stage: () => HTMLElement | null): Magnifier {
+export function createStageMagnifier(stage: () => HTMLElement | null, onPlaced?: () => void): Magnifier {
   let shown: MagnifierView | null = null;
   let zoomed: HTMLElement | null = null;
 
   const place = (): void => {
+    zoomStage();
+    onPlaced?.();
+  };
+  const zoomStage = (): void => {
     const current = stage();
     // The player may have rebuilt its stage (a role swap): leave the old one as it was.
     if (zoomed && zoomed !== current) unzoom(zoomed);
@@ -97,6 +106,7 @@ export function createStageMagnifier(stage: () => HTMLElement | null): Magnifier
       shown = validMagnifierView(view);
       place();
     },
+    refresh: place,
     destroy() {
       window.removeEventListener('resize', place);
       shown = null;
@@ -134,6 +144,7 @@ export function createMagnifierFrame(stage: () => HTMLElement | null): Magnifier
       shown = validMagnifierView(view);
       place();
     },
+    refresh: place,
     destroy() {
       window.removeEventListener('resize', place);
       frame.remove();

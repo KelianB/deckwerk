@@ -102,8 +102,8 @@ export function exportSpeakerControls(root: HTMLElement, canvas: Deck['canvas'])
   const publish = (): void => port?.postMessage(state);
   /** Speaker View's laser pointer, over this window's slide. */
   const laser = createLaserPointer(() => root.querySelector<HTMLElement>(':scope > .stage'));
-  /** Speaker View's magnifier, zooming this window's slide. */
-  const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'));
+  /** Speaker View's magnifier, zooming this window's slide; the laser's dot follows the zoom. */
+  const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'), () => laser.refresh());
   const setBlanked = (blanked: boolean): void => {
     state = { ...state, blanked };
     // A blanked screen shows nothing: the laser goes, and the slide is whole again.

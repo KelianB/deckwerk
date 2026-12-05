@@ -6,6 +6,7 @@ import {
   magnifiedArea,
   validMagnifierView,
 } from '../src/renderer/player/magnifier.js';
+import { createLaserPointer } from '../src/renderer/player/laserPointer.js';
 
 /**
  * The magnifier (src/renderer/player/magnifier.ts): which area of the slide a
@@ -97,6 +98,40 @@ describe('magnifier', () => {
 
     magnifier.destroy();
     expect(current.style.scale).toBe('');
+  });
+
+  it('keeps the laser\'s dot on its point of the zoomed slide, at its own size, whichever command came first', () => {
+    // A 1920×1080 canvas fitted at 0.5; the stage's box follows the zoom as a browser's would.
+    const stage = playerStage({ w: 1920, h: 1080 }, () => rect(0, 0, 960, 540));
+    Object.defineProperty(stage, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => {
+        const zoom = Number.parseFloat(stage.style.scale) || 1;
+        const [tx = 0, ty = 0] = stage.style.translate ? translateOf(stage) : [];
+        return rect(tx, ty, 960 * zoom, 540 * zoom);
+      },
+    });
+    const laser = createLaserPointer(() => stage);
+    const magnifier = createStageMagnifier(() => stage, () => laser.refresh());
+    const dot = document.querySelector<HTMLElement>('.laser-pointer')!;
+    const centre = () => [
+      Number.parseFloat(dot.style.left) + Number.parseFloat(dot.style.width) / 2,
+      Number.parseFloat(dot.style.top) + Number.parseFloat(dot.style.height) / 2,
+    ];
+
+    laser.show({ x: 0.25, y: 0.25 });
+    const size = dot.style.width;
+    expect(centre()).toEqual([240, 135]);
+    // The magnify arrives after the laser's point: the area x/y 0–0.5 fills the
+    // screen, so the point is at its centre, and the dot does not grow with it.
+    magnifier.show({ x: 0.25, y: 0.25, zoom: 2 });
+    expect(centre()[0]).toBeCloseTo(480, 6);
+    expect(centre()[1]).toBeCloseTo(270, 6);
+    expect(dot.style.width).toBe(size);
+    magnifier.show(null);
+    expect(centre()).toEqual([240, 135]);
+    magnifier.destroy();
+    laser.destroy();
   });
 
   it('frames the area on Speaker View\'s preview, and goes away', () => {

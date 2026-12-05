@@ -16,6 +16,8 @@ export interface LaserPointer {
    * point on the slide (`null`, a malformed message) hides it.
    */
   show(at: unknown): void;
+  /** Place the dot again: the slide under it moved without the window resizing (the magnifier). */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -32,12 +34,16 @@ export function createLaserPointer(stage: () => HTMLElement | null): LaserPointe
   let shown: LaserPoint | null = null;
 
   const place = (): void => {
-    const box = shown ? stage()?.getBoundingClientRect() : null;
-    if (!shown || !box || box.width === 0) {
+    const current = shown ? stage() : null;
+    const box = current?.getBoundingClientRect();
+    if (!shown || !current || !box || box.width === 0) {
       dot.hidden = true;
       return;
     }
-    const size = Math.max(MIN_SIZE_PX, box.width * SIZE);
+    // The box is the slide as drawn, the magnifier's zoom included, which is
+    // where the point is; the dot keeps the size it has on the whole slide.
+    const zoom = Number.parseFloat(current.style.scale) || 1;
+    const size = Math.max(MIN_SIZE_PX, (box.width / zoom) * SIZE);
     dot.style.width = `${size}px`;
     dot.style.height = `${size}px`;
     dot.style.left = `${box.left + shown.x * box.width - size / 2}px`;
@@ -51,6 +57,7 @@ export function createLaserPointer(stage: () => HTMLElement | null): LaserPointe
       shown = validLaserPoint(at);
       place();
     },
+    refresh: place,
     destroy() {
       window.removeEventListener('resize', place);
       dot.remove();

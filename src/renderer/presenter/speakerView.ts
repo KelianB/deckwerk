@@ -552,6 +552,10 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
       const bounds = target.getBoundingClientRect();
       applyStageScale(stage, deck, { w: bounds.width, h: bounds.height });
     }
+    // The laser's dot and the magnifier's frame are placed against the
+    // current slide, which moved without the window resizing.
+    laser.refresh();
+    magnifierFrame.refresh();
   };
   const scheduleRescale = (): void => {
     if (!rescaleFrame && typeof requestAnimationFrame === 'function') {
