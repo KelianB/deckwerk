@@ -187,6 +187,25 @@ it('keeps offline export windows in sync over builds, slides, blanking and reope
     await speaker.click('.speaker-slide-timer-toggle', 'Show slide timer');
     expect(await display('.speaker-slide-timer')).not.toBe('none');
 
+    // Compact timers: the presentation time alone, smaller, and the notes get the room.
+    const timing = () => speaker.evaluate<{ talkSize: number; timers: number; notes: number }>(`({
+      talkSize: parseFloat(getComputedStyle(document.querySelector('.speaker-presentation-timer')).fontSize),
+      timers: document.querySelector('.timers').getBoundingClientRect().height,
+      notes: document.querySelector('.speaker-notes').getBoundingClientRect().height,
+    })`);
+    const full = await timing();
+    await speaker.click('.speaker-compact-timers', 'Compact timers');
+    expect(await display('.slide-clock')).toBe('none');
+    expect(await display('.wall-clock')).toBe('none');
+    expect(await display('.presentation-clock')).not.toBe('none');
+    const compact = await eventually(timing, 'compact timers did not give the notes more room',
+      (t) => t.notes > full.notes + 50);
+    expect(compact.talkSize).toBeLessThan(full.talkSize);
+    expect(compact.timers).toBeLessThan(full.timers - 50);
+    await speaker.click('.speaker-compact-timers', 'Full timers');
+    expect(await display('.wall-clock')).not.toBe('none');
+    await eventually(timing, 'turning compact off did not restore the timers', (t) => Math.abs(t.timers - full.timers) < 1);
+
     // The drag bars need a next slide to measure: start from the first.
     await speaker.click('.speaker-grid', 'All slides');
     await speaker.click('.speaker-overview-slide[data-slide="0"]', 'slide 1 in the grid');

@@ -88,7 +88,13 @@ const MARKUP = `
       <div class="speaker-bar speaker-next-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the next slide and the notes" title="Drag to resize · double-click to reset"></div>
       <section class="timers" aria-label="Presentation timing">
         <div class="presenter-clock presentation-clock">
-          <div class="presenter-clock-heading"><span>Presentation elapsed</span><button class="speaker-reset-timer" title="Restart the presentation and slide timers from 00:00">Reset</button></div>
+          <div class="presenter-clock-heading">
+            <span>Presentation elapsed</span>
+            <div class="presenter-clock-actions">
+              <button class="speaker-reset-timer" title="Restart the presentation and slide timers from 00:00">Reset</button>
+              <button class="speaker-compact-timers" aria-pressed="false" title="Show only the presentation time, smaller, leaving more room for the notes">Compact</button>
+            </div>
+          </div>
           <strong class="speaker-presentation-timer">00:00</strong>
         </div>
         <div class="presenter-clock slide-clock">
@@ -135,6 +141,8 @@ const MARKUP = `
 export const NOTES_SCALES = [0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.35, 1.6, 1.9, 2.25] as const;
 export const NOTES_SCALE_KEY = 'deckwerk.speakerNotesScale';
 export const SLIDE_TIMER_HIDDEN_KEY = 'deckwerk.speakerSlideTimerHidden';
+/** Compact timers: the presentation time alone, smaller. */
+export const TIMERS_COMPACT_KEY = 'deckwerk.speakerTimersCompact';
 
 function readPreference(key: string): string | null {
   try {
@@ -596,6 +604,21 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
   });
   applySlideTimerHidden();
 
+  // Compact timers: only the presentation time, smaller. The timers row
+  // shrinks, and the next slide and the notes share what it gives back.
+  const compactButton = pick<HTMLButtonElement>('.speaker-compact-timers');
+  let timersCompact = readPreference(TIMERS_COMPACT_KEY) === '1';
+  const applyTimersCompact = (): void => {
+    host.classList.toggle('timers-compact', timersCompact);
+    compactButton.setAttribute('aria-pressed', String(timersCompact));
+  };
+  compactButton.addEventListener('click', () => {
+    timersCompact = !timersCompact;
+    writePreference(TIMERS_COMPACT_KEY, timersCompact ? '1' : null);
+    applyTimersCompact();
+  });
+  applyTimersCompact();
+
   // The laser pointer: while it is on, the pointer over the current slide's
   // preview is a red dot on the audience's slide, at the same spot of it.
   // A position goes out only when it changes; browsers already deliver
@@ -701,7 +724,7 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
       theme?.remove();
       theme = null;
       host.replaceChildren();
-      host.classList.remove('speaker-view', 'overview-open', 'overview-grid', 'resizing-split');
+      host.classList.remove('speaker-view', 'overview-open', 'overview-grid', 'resizing-split', 'timers-compact');
       for (const name of [
         '--speaker-notes-scale', '--speaker-side-share',
         '--speaker-next-track', '--speaker-notes-track',

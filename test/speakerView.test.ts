@@ -10,6 +10,7 @@ import {
   NOTES_SCALES,
   SIDEBAR_SPLIT,
   SLIDE_TIMER_HIDDEN_KEY,
+  TIMERS_COMPACT_KEY,
   type SpeakerViewOptions,
 } from '../src/renderer/presenter/speakerView.js';
 
@@ -521,6 +522,39 @@ describe('speaker view', () => {
       unbind();
       view.destroy();
     });
+  });
+
+  it('turns compact timers on and off from the presentation clock, and remembers the choice', () => {
+    const stored = memoryStorage();
+    let now = 1_000_000;
+    const view = open({ now: () => now });
+    view.setDeck(deckOf(['Intro']));
+    view.setState(state({ startedAt: now - 90_000, slideStartedAt: now - 30_000 }));
+    const button = host.querySelector<HTMLButtonElement>('.presentation-clock .presenter-clock-actions .speaker-compact-timers')!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(host.classList.contains('timers-compact')).toBe(false);
+
+    button.click();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(host.classList.contains('timers-compact')).toBe(true);
+    expect(stored.get(TIMERS_COMPACT_KEY)).toBe('1');
+    // The presentation time keeps counting; nothing goes to the audience.
+    now += 5_000;
+    view.tick();
+    expect(host.querySelector('.speaker-presentation-timer')!.textContent).toBe('01:35');
+    expect(commands).toEqual([]);
+    view.destroy();
+    expect(host.classList.contains('timers-compact')).toBe(false);
+
+    // The next Speaker View on this machine opens compact; turning it off forgets the choice.
+    const reopened = open();
+    const again = host.querySelector<HTMLButtonElement>('.speaker-compact-timers')!;
+    expect(host.classList.contains('timers-compact')).toBe(true);
+    expect(again.getAttribute('aria-pressed')).toBe('true');
+    again.click();
+    expect(host.classList.contains('timers-compact')).toBe(false);
+    expect(stored.has(TIMERS_COMPACT_KEY)).toBe(false);
+    reopened.destroy();
   });
 
   it('hides and shows the time on the current slide, and remembers the choice', () => {
