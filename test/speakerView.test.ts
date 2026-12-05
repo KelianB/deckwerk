@@ -11,8 +11,10 @@ import {
   SIDEBAR_SPLIT,
   SLIDE_TIMER_HIDDEN_KEY,
   TIMERS_COMPACT_KEY,
+  MAGNIFIER_ZOOM_KEY,
   type SpeakerViewOptions,
 } from '../src/renderer/presenter/speakerView.js';
+import { DEFAULT_MAGNIFIER_ZOOM, MAGNIFIER_ZOOMS } from '../src/renderer/player/magnifier.js';
 
 /**
  * The Speaker View is shared by the desktop window and the browser
@@ -513,13 +515,168 @@ describe('speaker view', () => {
     it('is absent where the shell cannot carry it', () => {
       const { view, current } = pointingView({ laser: false });
       expect(host.querySelector('.speaker-laser')).toBeNull();
-      expect(host.querySelector('.speaker-current-tools')).toBeNull();
+      // The row under the slide stays, for the magnifier.
+      expect(host.querySelector('.speaker-current-tools .speaker-magnifier')).not.toBeNull();
       const unbind = bindSpeakerKeys(window, (command) => commands.push(command), view);
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
       expect(view.isLaserOn()).toBe(false);
       pointer(current, 'pointermove', { x: 500, y: 275 });
       expect(commands).toEqual([]);
       unbind();
+      view.destroy();
+    });
+  });
+
+  describe('the magnifier', () => {
+    const views = () => commands.filter((command) => command.type === 'magnify')
+      .map((command) => (command as Extract<PresentationCommand, { type: 'magnify' }>).view);
+    /** A view with the keys bound, on slide 1, whose current preview's slide is 800×450 at (100, 50). */
+    const magnifyingView = (over: Partial<SpeakerViewOptions> = {}) => {
+      const view = open(over);
+      view.setDeck(deckOf(['Intro', 'Method']));
+      placeAt(host.querySelector('.speaker-current .stage')!, { left: 100, top: 50, width: 800, height: 450 });
+      const unbind = bindSpeakerKeys(window, (command) => commands.push(command), view);
+      const key = (key: string, init: KeyboardEventInit = {}) =>
+        window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+      return { view, unbind, key, current: host.querySelector<HTMLElement>('.speaker-current')! };
+    };
+    const frame = () => document.querySelector<HTMLElement>('.magnifier-frame');
+
+    it('is toggled by M, but not with Ctrl/Cmd, and magnifies the area under the pointer', () => {
+      memoryStorage();
+      const { view, unbind, key, current } = magnifyingView();
+      // Off: moving over the slide magnifies nothing.
+      pointer(current, 'pointermove', { x: 300, y: 140 });
+      key('M', { ctrlKey: true });
+      key('m', { metaKey: true });
+      expect(view.isMagnifierOn()).toBe(false);
+      expect(views()).toEqual([]);
+
+      // On with the pointer already resting there: the area appears at once.
+      const button = host.querySelector<HTMLButtonElement>('.current-panel .speaker-current-tools .speaker-magnifier')!;
+      expect(button.getAttribute('aria-pressed')).toBe('false');
+      key('m');
+      expect(view.isMagnifierOn()).toBe(true);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(host.classList.contains('magnifier-on')).toBe(true);
+      expect(views()).toEqual([{ x: 0.25, y: 0.2, zoom: DEFAULT_MAGNIFIER_ZOOM }]);
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      expect(views().at(-1)).toEqual({ x: 0.5, y: 0.5, zoom: DEFAULT_MAGNIFIER_ZOOM });
+      // The speaker sees the whole slide, with the area framed: half of it each way at ×2.
+      const shown = frame()!;
+      expect(shown.hidden).toBe(false);
+      expect([shown.style.left, shown.style.width]).toEqual(['300px', '400px']);
+      // Toggling is the speaker's own; only areas go to the audience.
+      expect(commands.every((command) => command.type === 'magnify')).toBe(true);
+
+      // Off the slide, and turned off, the audience sees the whole slide again.
+      pointer(current, 'pointerleave');
+      expect(views().at(-1)).toBeNull();
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      key('M');
+      expect(view.isMagnifierOn()).toBe(false);
+      expect(views().at(-1)).toBeNull();
+      expect(shown.hidden).toBe(true);
+      unbind();
+      view.destroy();
+    });
+
+    it('zooms in with + and out with − while on, within limits, and remembers the zoom', () => {
+      const stored = memoryStorage();
+      const { view, unbind, key, current } = magnifyingView();
+      // Off, − and + are not the magnifier's, and = is still the video speed's.
+      key('-');
+      key('+');
+      key('=');
+      expect(commands).toEqual([{ type: 'videoRate', change: 'normal' }]);
+      commands.length = 0;
+
+      key('m');
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      const zoom = () => views().at(-1)!.zoom;
+      // + (and its unshifted =) zooms in on a smaller area; − zooms out to a larger one.
+      const step = (by: number) => MAGNIFIER_ZOOMS[MAGNIFIER_ZOOMS.indexOf(DEFAULT_MAGNIFIER_ZOOM) + by];
+      key('+');
+      expect(zoom()).toBe(step(1));
+      key('=');
+      expect(zoom()).toBe(step(2));
+      key('-');
+      key('-');
+      key('-');
+      expect(zoom()).toBe(step(-1));
+      // Ctrl/Cmd with them is the browser's own zoom.
+      key('-', { ctrlKey: true });
+      key('+', { metaKey: true });
+      expect(zoom()).toBe(step(-1));
+      // No video speed change while the magnifier has the keys.
+      expect(commands.every((command) => command.type === 'magnify')).toBe(true);
+
+      for (let i = 0; i < MAGNIFIER_ZOOMS.length; i += 1) key('-');
+      expect(zoom()).toBe(MAGNIFIER_ZOOMS[0]);
+      // In as far as a tenth of the slide each way.
+      for (let i = 0; i < MAGNIFIER_ZOOMS.length; i += 1) key('+');
+      expect(zoom()).toBe(MAGNIFIER_ZOOMS.at(-1));
+      expect(MAGNIFIER_ZOOMS.at(-1)).toBe(10);
+      expect(stored.get(MAGNIFIER_ZOOM_KEY)).toBe(String(MAGNIFIER_ZOOMS.at(-1)));
+      unbind();
+      view.destroy();
+
+      // The next Speaker View magnifies at the size last chosen.
+      commands.length = 0;
+      const again = magnifyingView();
+      pointer(again.current, 'pointermove', { x: 500, y: 275 });
+      again.key('m');
+      expect(zoom()).toBe(MAGNIFIER_ZOOMS.at(-1));
+      again.unbind();
+      again.view.destroy();
+    });
+
+    it('shows the audience the whole slide again when the view goes away, and its frame goes too', () => {
+      memoryStorage();
+      const { view, unbind, key, current } = magnifyingView();
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      key('m');
+      unbind();
+      view.destroy();
+      expect(views()).toEqual([{ x: 0.5, y: 0.5, zoom: DEFAULT_MAGNIFIER_ZOOM }, null]);
+      expect(frame()).toBeNull();
+      expect(host.classList.contains('magnifier-on')).toBe(false);
+    });
+
+    it('is absent where the shell cannot carry it', () => {
+      const { view, unbind, key, current } = magnifyingView({ magnifier: false });
+      expect(host.querySelector('.speaker-magnifier')).toBeNull();
+      expect(host.querySelector('.speaker-laser')).not.toBeNull();
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      key('m');
+      key('-');
+      expect(view.isMagnifierOn()).toBe(false);
+      expect(commands).toEqual([]);
+      unbind();
+      view.destroy();
+    });
+
+    it('is toggled by its button, beside the laser pointer', () => {
+      memoryStorage();
+      const { view, unbind, current } = magnifyingView();
+      const button = host.querySelector<HTMLButtonElement>('.speaker-current-tools .speaker-magnifier')!;
+      expect(button.previousElementSibling?.classList.contains('speaker-laser')).toBe(true);
+      pointer(current, 'pointermove', { x: 500, y: 275 });
+      button.click();
+      expect(view.isMagnifierOn()).toBe(true);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(views()).toEqual([{ x: 0.5, y: 0.5, zoom: DEFAULT_MAGNIFIER_ZOOM }]);
+      button.click();
+      expect(view.isMagnifierOn()).toBe(false);
+      expect(button.getAttribute('aria-pressed')).toBe('false');
+      expect(views().at(-1)).toBeNull();
+      unbind();
+      view.destroy();
+    });
+
+    it('leaves no row of tools under the slide where neither tool is offered', () => {
+      const view = open({ laser: false, magnifier: false });
+      expect(host.querySelector('.speaker-current-tools')).toBeNull();
       view.destroy();
     });
   });

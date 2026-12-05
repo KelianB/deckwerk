@@ -252,6 +252,17 @@ describe.skipIf(!electronBinary)('browser presentation pair', () => {
     await speaker.click('.speaker-laser', 'Laser pointer off');
     await eventually(audienceDot, 'turning the laser off left its dot on the audience window', (at) => at === null);
 
+    // The magnifier crosses the bus too: M magnifies the audience's slide, + zooms in, M again shows it whole.
+    const audienceZoom = () => audience!.evaluate<string>(`document.querySelector('#stage > .stage')?.style.scale ?? ''`);
+    await speaker.hoverWithin('.speaker-current .stage', 0.3, 0.6, 'the current slide');
+    await speaker.key('m', 77);
+    await eventually(audienceZoom, 'the magnifier did not reach the audience window', (zoom) => zoom === '2');
+    await speaker.key('+', 187);
+    await eventually(audienceZoom, '+ did not reach the audience window', (zoom) => zoom === '2.5');
+    await speaker.key('-', 189);
+    await speaker.key('m', 77);
+    await eventually(audienceZoom, 'turning the magnifier off left the audience window magnified', (zoom) => zoom === '');
+
     // Previous, twice, from the first slide of the range: the second must not
     // walk out of the range into the rest of the deck.
     await speaker.click('.speaker-prev', 'Speaker View previous');

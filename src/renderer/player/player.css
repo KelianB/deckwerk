@@ -256,3 +256,14 @@
   pointer-events: none;
 }
 .laser-pointer[hidden] { display: none; }
+
+/* Speaker View's frame round the area the magnifier shows the audience (magnifier.ts). */
+.magnifier-frame {
+  position: fixed;
+  z-index: 2147482999;
+  box-sizing: border-box;
+  border: 2px solid #ffcc00;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%), inset 0 0 0 1px rgb(0 0 0 / 60%);
+  pointer-events: none;
+}
+.magnifier-frame[hidden] { display: none; }

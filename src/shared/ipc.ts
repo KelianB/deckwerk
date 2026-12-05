@@ -262,11 +262,25 @@ export type PresentationCommand =
    * The presenter's laser pointer, as fractions of the slide's width and
    * height (0–1 from its top-left corner); `null` takes it off the slide.
    */
-  | { type: 'laser'; at: LaserPoint | null };
+  | { type: 'laser'; at: LaserPoint | null }
+  /**
+   * The presenter's magnifier: the area of the slide to fill the audience's
+   * screen with, centred on a point given as fractions of the slide; `null`
+   * shows the whole slide again.
+   */
+  | { type: 'magnify'; view: MagnifierView | null };
 
 export interface LaserPoint {
   x: number;
   y: number;
+}
+
+export interface MagnifierView {
+  /** The point the area is centred on, as fractions of the slide's width and height. */
+  x: number;
+  y: number;
+  /** How many times larger the area is shown: the area is 1/zoom of the slide each way. */
+  zoom: number;
 }
 
 export interface PresentationState {

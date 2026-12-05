@@ -13,6 +13,7 @@ import { eventOnInteractiveWeb, slideLinkFromEvent } from '../player/links.js';
 import { selectionPreventsAdvance } from '../player/presentationPointer.js';
 import { rewriteCssAssetUrls } from '../player/render.js';
 import { createLaserPointer } from '../player/laserPointer.js';
+import { createStageMagnifier } from '../player/magnifier.js';
 
 /**
  * The fullscreen presentation window. Thin by design: it renders the deck with
@@ -25,6 +26,8 @@ if (!root) throw new Error('missing #root');
 hideCursorWhenIdle(document.body);
 /** Speaker View's laser pointer, over this window's slide. */
 const laser = createLaserPointer(() => root.querySelector<HTMLElement>(':scope > .stage'));
+/** Speaker View's magnifier, zooming this window's slide. */
+const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'));
 
 let player: Player | null = null;
 let session: DeckSession | null = null;
@@ -83,8 +86,11 @@ function publish(): void {
 }
 
 function toggleBlank(): void {
-  // A blanked screen shows nothing, the laser included.
-  if (player?.toggleBlank()) laser.show(null);
+  // A blanked screen shows nothing: the laser goes, and the slide is whole again.
+  if (player?.toggleBlank()) {
+    laser.show(null);
+    magnifier.show(null);
+  }
   publish();
 }
 
@@ -205,6 +211,8 @@ window.api.onPresentCommand((command: PresentationCommand) => {
     publish();
   } else if (command.type === 'laser') {
     laser.show(player.isBlanked() ? null : command.at);
+  } else if (command.type === 'magnify') {
+    magnifier.show(player.isBlanked() ? null : command.view);
   }
 });
 

@@ -1,5 +1,5 @@
 import type { Deck } from '@shared/deck.js';
-import type { LaserPoint, PresentationCommand, PresentationState } from '@shared/ipc.js';
+import type { LaserPoint, MagnifierView, PresentationCommand, PresentationState } from '@shared/ipc.js';
 import { resolveState } from '@shared/timeline.js';
 import { revealImagesWhenDecoded } from '../player/imageDecode.js';
 import { freezePreviewVideos, releasePreviewVideos } from '../player/previewPoster.js';
@@ -9,6 +9,7 @@ import { applyStaticSlideState } from '../player/staticState.js';
 import { formatElapsed, formatWallClock, presentationLabel } from './model.js';
 import { videoRateChangeForKey } from '../player/videoRate.js';
 import { createLaserPointer, laserPointAt } from '../player/laserPointer.js';
+import { createMagnifierFrame, DEFAULT_MAGNIFIER_ZOOM, MAGNIFIER_ZOOMS } from '../player/magnifier.js';
 
 /**
  * Speaker View: current and next slide, speaker notes, build position, presentation and slide
@@ -47,6 +48,8 @@ export interface SpeakerViewOptions {
    * control is absent rather than inert.
    */
   laser?: boolean;
+  /** Whether to offer the magnifier (M); absent, like the laser, where commands cannot carry it. */
+  magnifier?: boolean;
   /** Injectable clock, so timer formatting is testable without waiting. */
   now?: () => number;
 }
@@ -67,6 +70,11 @@ export interface SpeakerView {
   /** Turn the laser pointer on or off (L); a no-op where it is not offered. */
   toggleLaser(): void;
   isLaserOn(): boolean;
+  /** Turn the magnifier on or off (M); a no-op where it is not offered. */
+  toggleMagnifier(): void;
+  isMagnifierOn(): boolean;
+  /** Zoom in (+1: a smaller area) or out (−1: a larger one), while the magnifier is on (+/−). */
+  resizeMagnifier(step: 1 | -1): void;
   destroy(): void;
 }
 
@@ -77,6 +85,7 @@ const MARKUP = `
       <div class="speaker-current preview"></div>
       <div class="speaker-current-tools">
         <button class="speaker-laser" aria-pressed="false" aria-keyshortcuts="L" title="Point at the current slide for the audience (L)">Laser pointer</button>
+        <button class="speaker-magnifier" aria-pressed="false" aria-keyshortcuts="M" title="Magnify the area of the current slide under the pointer for the audience (M; + and − zoom in and out)">Magnifier</button>
       </div>
     </div>
     <div class="speaker-bar speaker-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the current slide and the notes side" title="Drag to resize · double-click to reset"></div>
@@ -143,6 +152,8 @@ export const NOTES_SCALE_KEY = 'deckwerk.speakerNotesScale';
 export const SLIDE_TIMER_HIDDEN_KEY = 'deckwerk.speakerSlideTimerHidden';
 /** Compact timers: the presentation time alone, smaller. */
 export const TIMERS_COMPACT_KEY = 'deckwerk.speakerTimersCompact';
+/** The magnifier's zoom, which −/+ step through (MAGNIFIER_ZOOMS). */
+export const MAGNIFIER_ZOOM_KEY = 'deckwerk.speakerMagnifierZoom';
 
 function readPreference(key: string): string | null {
   try {
@@ -653,16 +664,65 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
     host.classList.toggle('laser-on', laserOn);
     aimLaser();
   };
-  if (!laserOffered) pick('.speaker-current-tools').remove();
-  else {
-    laserButton.addEventListener('click', toggleLaser);
+  if (!laserOffered) laserButton.remove();
+  else laserButton.addEventListener('click', toggleLaser);
+
+  // The magnifier: while it is on, the area of the current slide under the
+  // pointer fills the audience's screen, and Speaker View frames that area on
+  // its whole-slide preview. + zooms in on a smaller area, − out to a larger one.
+  const magnifierOffered = options.magnifier !== false;
+  const magnifierButton = pick<HTMLButtonElement>('.speaker-magnifier');
+  const magnifierFrame = createMagnifierFrame(() => currentHost.querySelector<HTMLElement>('.stage'));
+  let magnifierOn = false;
+  let magnifierSent: MagnifierView | null = null;
+  const storedZoom = Number(readPreference(MAGNIFIER_ZOOM_KEY));
+  let magnifierZoom: number = (MAGNIFIER_ZOOMS as readonly number[]).includes(storedZoom) ? storedZoom : DEFAULT_MAGNIFIER_ZOOM;
+  const sendMagnifier = (view: MagnifierView | null): void => {
+    magnifierFrame.show(view);
+    if (view?.x === magnifierSent?.x && view?.y === magnifierSent?.y && view?.zoom === magnifierSent?.zoom) return;
+    magnifierSent = view;
+    onCommand({ type: 'magnify', view });
+  };
+  const aimMagnifier = (): void => {
+    const stage = currentHost.querySelector<HTMLElement>('.stage');
+    const at = magnifierOn && pointerOverSlide && stage
+      ? laserPointAt(stage.getBoundingClientRect(), pointerOverSlide.clientX, pointerOverSlide.clientY)
+      : null;
+    sendMagnifier(at ? { ...at, zoom: magnifierZoom } : null);
+  };
+  const toggleMagnifier = (): void => {
+    if (!magnifierOffered) return;
+    magnifierOn = !magnifierOn;
+    magnifierButton.setAttribute('aria-pressed', String(magnifierOn));
+    host.classList.toggle('magnifier-on', magnifierOn);
+    aimMagnifier();
+  };
+  const resizeMagnifier = (step: 1 | -1): void => {
+    if (!magnifierOn) return;
+    // Zooming in is a stronger magnification: a smaller area.
+    const zooms = MAGNIFIER_ZOOMS as readonly number[];
+    const next = zooms[Math.min(zooms.length - 1, Math.max(0, zooms.indexOf(magnifierZoom) + step))];
+    if (next === magnifierZoom) return;
+    magnifierZoom = next;
+    writePreference(MAGNIFIER_ZOOM_KEY, next === DEFAULT_MAGNIFIER_ZOOM ? null : String(next));
+    aimMagnifier();
+  };
+
+  if (!magnifierOffered) magnifierButton.remove();
+  else magnifierButton.addEventListener('click', toggleMagnifier);
+  // A shell that offers neither tool has no row of them under the slide.
+  if (!laserOffered && !magnifierOffered) pick('.speaker-current-tools').remove();
+
+  if (laserOffered || magnifierOffered) {
     currentHost.addEventListener('pointermove', (event) => {
       pointerOverSlide = { clientX: event.clientX, clientY: event.clientY };
       if (laserOn) aimLaser();
+      if (magnifierOn) aimMagnifier();
     });
     currentHost.addEventListener('pointerleave', () => {
       pointerOverSlide = null;
       if (laserOn) aimLaser();
+      if (magnifierOn) aimMagnifier();
     });
   }
 
@@ -712,19 +772,24 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
     isGridOpen: () => overviewMode === 'grid',
     toggleLaser,
     isLaserOn: () => laserOn,
+    toggleMagnifier,
+    isMagnifierOn: () => magnifierOn,
+    resizeMagnifier,
     destroy() {
       commitNotes();
       clearInterval(clock);
       // A view going away (the show ending, or a role swap) takes its dot off the audience's slide.
       sendLaser(null);
       laser.destroy();
+      sendMagnifier(null);
+      magnifierFrame.destroy();
       previewResizes?.disconnect();
       if (rescaleFrame) cancelAnimationFrame(rescaleFrame);
       clearOverview();
       theme?.remove();
       theme = null;
       host.replaceChildren();
-      host.classList.remove('speaker-view', 'overview-open', 'overview-grid', 'resizing-split', 'timers-compact');
+      host.classList.remove('speaker-view', 'overview-open', 'overview-grid', 'resizing-split', 'timers-compact', 'laser-on', 'magnifier-on');
       for (const name of [
         '--speaker-notes-scale', '--speaker-side-share',
         '--speaker-next-track', '--speaker-notes-track',
@@ -743,7 +808,7 @@ export function bindSpeakerKeys(
   target: Window | HTMLElement,
   onCommand: (command: PresentationCommand) => void,
   overview?: Pick<SpeakerView, 'toggleOverview' | 'toggleGrid' | 'closeOverview' | 'isOverviewOpen' | 'isGridOpen'>
-    & Partial<Pick<SpeakerView, 'toggleLaser'>>,
+    & Partial<Pick<SpeakerView, 'toggleLaser' | 'toggleMagnifier' | 'isMagnifierOn' | 'resizeMagnifier'>>,
 ): () => void {
   const onKey = (event: Event) => {
     const { key, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
@@ -763,6 +828,14 @@ export function bindSpeakerKeys(
     } else if ((key === 'l' || key === 'L') && !ctrlKey && !metaKey && !altKey) {
       // Not Ctrl/Cmd+L: that is the browser's address bar.
       overview?.toggleLaser?.();
+    } else if ((key === 'm' || key === 'M') && !ctrlKey && !metaKey && !altKey) {
+      // Not with Ctrl/Cmd/Alt: those are the system's and the browser's.
+      overview?.toggleMagnifier?.();
+    } else if (overview?.isMagnifierOn?.() && ['-', '+', '='].includes(key) && !ctrlKey && !metaKey) {
+      // While the magnifier is on, + zooms in and − out. `=` is +'s unshifted key, so
+      // it counts as + here rather than resetting the video speed; Ctrl/Cmd with
+      // either is the browser's own zoom.
+      overview.resizeMagnifier?.(key === '-' ? -1 : 1);
     } else if (key === 'Escape') {
       // Escape ends the show even with the rail open, as it does without it;
       // only the full-screen grid, a dialog over everything, closes first.

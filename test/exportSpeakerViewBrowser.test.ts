@@ -330,6 +330,62 @@ it('keeps offline export windows in sync over builds, slides, blanking and reope
     await eventually(audienceDot, 'turning the laser off left its dot', gone);
     await assertState();
 
+    // The magnifier: M, then the area of the slide under the pointer fills the
+    // presentation's screen. Read from the zoomed stage: how large it is drawn
+    // against the slide's fitted box, and where the area's centre lands.
+    const drawn = () => audience.evaluate<{ zoom: number; left: number; top: number; width: number; height: number; centre: { x: number; y: number } } | null>(`(() => {
+      const stage = document.querySelector('#root > .stage');
+      if (!stage.style.scale) return null;
+      const root = document.querySelector('#root').getBoundingClientRect();
+      const fit = Math.min(root.width / stage.offsetWidth, root.height / stage.offsetHeight);
+      const box = stage.getBoundingClientRect();
+      return {
+        zoom: box.width / (stage.offsetWidth * fit),
+        left: box.left, top: box.top, width: box.width, height: box.height,
+        centre: { x: root.left + root.width / 2, y: root.top + root.height / 2 },
+      };
+    })()`);
+    let aimed = { x: 0.5, y: 0.5 };
+    const aim = async (x: number, y: number) => {
+      await speaker.hoverWithin('.speaker-current .stage', x, y, 'the current slide');
+      aimed = { x, y };
+    };
+    /** At this zoom, with the area round the aimed point (kept on the slide) in the middle of the screen. */
+    const magnified = (zoom: number) => (d: Awaited<ReturnType<typeof drawn>>) => {
+      if (d === null || Math.abs(d.zoom - zoom) > 0.02) return false;
+      const keep = (at: number) => Math.min(1 - 1 / (2 * zoom), Math.max(1 / (2 * zoom), at));
+      return Math.abs(d.left + keep(aimed.x) * d.width - d.centre.x) < 1.5
+        && Math.abs(d.top + keep(aimed.y) * d.height - d.centre.y) < 1.5;
+    };
+    const whole = (d: Awaited<ReturnType<typeof drawn>>) => d === null;
+    await aim(0.3, 0.6);
+    await speaker.key('m', 77);
+    await eventually(drawn, 'M did not magnify the area under the pointer', magnified(2));
+    expect(await speaker.evaluate('!document.querySelector(".magnifier-frame").hidden')).toBe(true);
+    await aim(0.7, 0.35);
+    await eventually(drawn, 'the magnified area did not follow the pointer', magnified(2));
+    // + zooms in on a smaller area, − out to a larger one.
+    await speaker.key('+', 187);
+    await eventually(drawn, '+ did not zoom in', magnified(2.5));
+    await speaker.key('-', 189);
+    await speaker.key('-', 189);
+    await eventually(drawn, '− did not zoom out', magnified(1.5));
+    await speaker.key('+', 187);
+    // Off the slide, Blank, and M again each show the whole slide.
+    await speaker.hoverWithin('.speaker-notes', 0.5, 0.5, 'the notes');
+    await eventually(drawn, 'the slide stayed magnified after the pointer left it', whole);
+    await aim(0.5, 0.5);
+    await eventually(drawn, 'the magnifier did not come back', magnified(2));
+    await speaker.key('b', 66);
+    await eventually(drawn, 'Blank left the slide magnified', whole);
+    await speaker.key('b', 66);
+    await aim(0.4, 0.5);
+    await eventually(drawn, 'the magnifier did not return after Blank', magnified(2));
+    await speaker.key('m', 77);
+    await eventually(drawn, 'turning the magnifier off left the slide magnified', whole);
+    expect(await speaker.evaluate('document.querySelector(".magnifier-frame").hidden')).toBe(true);
+    await assertState();
+
     // Reset restarts both clocks. Speaker View never restarts its own: the
     // 00:00 is the new start the presentation sends back.
     const clocks = () => speaker.evaluate<{ talk: string; slide: string }>(`({
@@ -464,7 +520,7 @@ it('plays the opening builds of a slide Speaker View jumps to, as the other pres
   }
 }, 90_000);
 
-it('takes the laser off the presentation when Speaker View closes while pointing', async () => {
+it('takes the laser and the magnifier off the presentation when Speaker View closes while using them', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'export-speaker-laser-'));
   const output = join(dir, 'show');
   const url = pathToFileURL(join(output, 'index.html')).href;
@@ -494,6 +550,9 @@ it('takes the laser off the presentation when Speaker View closes while pointing
     await speaker.hoverWithin('.speaker-current .stage', 0.5, 0.5, 'the current slide');
     await speaker.key('l', 76);
     await eventually(dotShown, 'the laser did not reach the presentation');
+    const magnified = () => audience.evaluate<boolean>(`Boolean(document.querySelector('#root > .stage').style.scale)`);
+    await speaker.key('m', 77);
+    await eventually(magnified, 'the magnifier did not reach the presentation');
 
     // Escape closes Speaker View with the pointer still on the slide. Key-down
     // alone: the window is gone before a key-up could reach it.
@@ -505,6 +564,7 @@ it('takes the laser off the presentation when Speaker View closes while pointing
       return targets.every((target) => !target.url.startsWith(`${url}#speaker=`));
     }, 'Escape did not close Speaker View');
     await eventually(async () => !(await dotShown()), 'closing Speaker View left the laser on the presentation');
+    await eventually(async () => !(await magnified()), 'closing Speaker View left the presentation magnified');
   } finally {
     for (const page of connections) page.close();
     await stopBrowser(browser?.process ?? null);

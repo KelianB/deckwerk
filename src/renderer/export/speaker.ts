@@ -3,6 +3,7 @@ import { fitScale } from '@shared/geometry.js';
 import type { PresentationCommand, PresentationState } from '@shared/ipc.js';
 import type { Player } from '../player/player.js';
 import { createLaserPointer } from '../player/laserPointer.js';
+import { createStageMagnifier } from '../player/magnifier.js';
 import { bindSpeakerKeys, createSpeakerView } from '../presenter/speakerView.js';
 import chromeCss from '../appChrome.css?inline';
 import speakerCss from '../presenter/presenter.css?inline';
@@ -76,8 +77,8 @@ export function mountExportSpeakerWindow(root: HTMLElement, deck: Deck): boolean
   window.addEventListener('pagehide', () => {
     unbind();
     window.removeEventListener('resize', refresh);
-    // Before the port closes: the view's teardown takes the laser's dot off
-    // the presentation, which keeps running when this window goes.
+    // Before the port closes: the view's teardown takes the laser's dot and the
+    // magnifier off the presentation, which keeps running when this window goes.
     speaker.destroy();
     port1.close();
   }, { once: true });
@@ -101,10 +102,15 @@ export function exportSpeakerControls(root: HTMLElement, canvas: Deck['canvas'])
   const publish = (): void => port?.postMessage(state);
   /** Speaker View's laser pointer, over this window's slide. */
   const laser = createLaserPointer(() => root.querySelector<HTMLElement>(':scope > .stage'));
+  /** Speaker View's magnifier, zooming this window's slide. */
+  const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'));
   const setBlanked = (blanked: boolean): void => {
     state = { ...state, blanked };
-    // A blanked screen shows nothing, the laser included.
-    if (blanked) laser.show(null);
+    // A blanked screen shows nothing: the laser goes, and the slide is whole again.
+    if (blanked) {
+      laser.show(null);
+      magnifier.show(null);
+    }
     publish();
   };
 
@@ -293,8 +299,9 @@ export function exportSpeakerControls(root: HTMLElement, canvas: Deck['canvas'])
           || token === null || event.data?.type !== OPEN_SPEAKER || event.data.token !== token
           || event.ports.length !== 1) return;
         port?.close();
-        // A new Speaker View starts with its laser off, whatever the last one left.
+        // A new Speaker View starts with its laser and magnifier off, whatever the last one left.
         laser.show(null);
+        magnifier.show(null);
         port = event.ports[0];
         port.onmessage = (message: MessageEvent<PresentationCommand>) => {
           switch (message.data?.type) {
@@ -311,6 +318,10 @@ export function exportSpeakerControls(root: HTMLElement, canvas: Deck['canvas'])
             case 'laser':
               // Checked by the pointer itself: anything but a point on the slide hides it.
               laser.show(player.isBlanked() ? null : message.data.at);
+              break;
+            case 'magnify':
+              // Checked by the magnifier itself: anything but a view on the slide shows it whole.
+              magnifier.show(player.isBlanked() ? null : message.data.view);
               break;
             case 'videoRate':
               if (['faster', 'slower', 'normal'].includes(message.data.change)) player.changeVideoRate(message.data.change);
