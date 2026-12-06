@@ -604,7 +604,7 @@ grouping: select several objects instead.
 ## Text boxes {#text-boxes}
 
 Tutorial slide: `slide-693`
-Also called: text, text box, font, font size, typography, role, title style, auto-fit, shrink text, links, hyperlink, spell check, spelling
+Also called: text, text box, font, font size, typography, role, title style, auto-fit, shrink text, links, hyperlink, spell check, spelling, slide number, page number
 Where: Text ▾ → Text box; Props → Typography, Paragraph
 
 **Props → Typography**: **Role** (Title, Body, Caption, None) takes the theme's
@@ -615,7 +615,11 @@ x² x₂), Colour. **Paragraph**: **Size box to text**, **Auto-fit text to box**
 Vertical, Paragraph spacing, Line spacing. Links: select text and paste a URL, or
 type a URL and a space; Cmd+Z right after undoes the link; links open when
 clicked while presenting. Spelling and grammar are checked in the box being
-edited (right-click for suggestions).
+edited (right-click for suggestions). Slide numbers: type `{{slide}}` for the
+slide's number and `{{slides}}` for the number of slides; the box shows them as
+typed while you edit it, and as numbers everywhere else. Hidden slides are not
+counted. Typed into a repeated object in **Edit layouts…**, they number every
+slide on that layout.
 
 ## Tables {#tables}
 

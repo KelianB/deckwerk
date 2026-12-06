@@ -24,3 +24,8 @@ Notes collected while exercising real imported decks and building the editor.
 - Add presenter view with notes, timer, next-slide preview and build progress.
 - Add a theme-change preview/diff that states exactly which properties and
   inline overrides will change before committing the operation.
+- Map Keynote's slide-number fields (and the theme's slide-number box) to the
+  `{{slide}}` token on import; `importers/keynote/import_keynote.py` still
+  drops them as if DeckWerk had no slide-number field.
+- Add an "Insert slide number" button that types `{{slide}}` at the caret, so
+  the token does not have to be known.

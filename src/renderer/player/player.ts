@@ -58,6 +58,7 @@ import { talkMediaOrder, WARM_AHEAD_SLIDES } from './talkMediaOrder.js';
 import { WEB_BRIDGE_SOURCE, isWebBridgeAction, type WebBridgeEvent } from '@shared/webBridge.js';
 import { formatVideoRate, nextVideoRate, type VideoRateChange } from './videoRate.js';
 import { prepareCodeBlocks } from './codeRender.js';
+import { slideNumbers, type SlideNumber } from '@shared/slideNumbers.js';
 
 /**
  * The runtime that owns navigation and turns timeline entries into DOM and
@@ -172,6 +173,8 @@ function textLayout(element: Extract<SlideElement, { type: 'text' }>): string {
 
 export class Player {
   private deck: Deck;
+  /** The deck's slide numbers, computed once per deck. */
+  private numbering: Map<string, SlideNumber>;
   private container: HTMLElement;
   /** Deck src → URL, preferring a file's in-memory copy once there is one. */
   private resolveSrc: (src: string) => string;
@@ -281,6 +284,7 @@ export class Player {
 
   constructor(opts: PlayerOptions) {
     this.deck = opts.deck;
+    this.numbering = slideNumbers(opts.deck.slides);
     prepareCodeBlocks(opts.deck);
     this.container = opts.container;
     this.networkSrc = opts.resolveSrc;
@@ -467,6 +471,7 @@ export class Player {
   /** Swap in a new deck, keeping the cursor where it still makes sense. */
   setDeck(deck: Deck): void {
     this.deck = deck;
+    this.numbering = slideNumbers(deck.slides);
     prepareCodeBlocks(deck);
     const slide = Math.min(this.cursor.slide, Math.max(0, deck.slides.length - 1));
     const steps = deck.slides[slide] ? stepCount(deck.slides[slide]) : 1;
@@ -601,7 +606,11 @@ export class Player {
     }
 
     this.keepShownImages();
-    const rendered = renderSlide(slide, { resolveSrc: this.resolveSrc, deferImageSrc: this.deferImageSrc });
+    const rendered = renderSlide(slide, {
+      resolveSrc: this.resolveSrc,
+      deferImageSrc: this.deferImageSrc,
+      slideNumber: this.numbering.get(slide.id),
+    });
     this.adoptWarmedImages(rendered);
     const awaited = this.awaitImagesOnTheirWayIntoMemory(rendered);
     revealImagesWhenDecoded(rendered);

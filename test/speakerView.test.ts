@@ -86,6 +86,15 @@ describe('speaker view', () => {
     view.destroy();
   });
 
+  it('fills in slide numbers as the audience sees them, hidden slides not counted', () => {
+    const view = open();
+    view.setDeck(deckOf(['Intro', 'Backup', 'Slide {{slide}} of {{slides}}'], [1]));
+    view.setState(state({ cursor: { slide: 0, step: 0 } }));
+
+    expect(host.querySelector('.speaker-next')!.textContent).toContain('Slide 2 of 2');
+    view.destroy();
+  });
+
   it('shows nothing after the last slide of a bounded range', () => {
     const view = open();
     view.setDeck(deckOf(['Intro', 'Method', 'Results']));

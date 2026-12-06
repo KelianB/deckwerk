@@ -9,6 +9,7 @@ import { LAYOUT_LABELS, applySlideLayout, type SlideLayout } from './slideLayout
 import { openComments } from './comments.js';
 import { openThreadCount } from '@shared/comments.js';
 import type { Deck, Slide } from '@shared/deck.js';
+import { slideNumbers, usesSlideNumbers, type SlideNumber } from '@shared/slideNumbers.js';
 import { changedSlideObjects, sameSlideDrawing, type EditorStore } from './store.js';
 import { showConfirmDialog } from './confirmDialog.js';
 
@@ -58,13 +59,13 @@ function undoShortcutLabel(): string {
  * list's, which draw a slide holding one object. Media load a single frame
  * and freeze into stills; nothing plays.
  */
-export function previewSurface(slide: Slide, canvas: { w: number; h: number }): HTMLElement {
+export function previewSurface(slide: Slide, canvas: { w: number; h: number }, slideNumber?: SlideNumber): HTMLElement {
   const inner = document.createElement('div');
   inner.className = 'rail-thumb-inner';
   inner.style.width = `${canvas.w}px`;
   inner.style.height = `${canvas.h}px`;
   if (slide.background.color) inner.style.background = slide.background.color;
-  inner.appendChild(renderSlide(slide, previewRenderOptions()));
+  inner.appendChild(renderSlide(slide, previewRenderOptions(slideNumber)));
   for (const video of inner.querySelectorAll('video')) {
     video.removeAttribute('autoplay');
     // renderSlide's 'metadata' preload decodes exactly one poster frame,
@@ -78,8 +79,13 @@ export function previewSurface(slide: Slide, canvas: { w: number; h: number }): 
   return inner;
 }
 
-function previewRenderOptions(): RenderOptions {
-  return { resolveSrc: (src) => window.api.assetUrl(src), mediaPreload: 'metadata', deferVideoSrc: true, decodeImagesAsync: true };
+/** What a thumbnail records of the number it was drawn with, to notice it moving. */
+function numberLabel(slideNumber: SlideNumber | undefined): string {
+  return slideNumber ? `${slideNumber.number}/${slideNumber.total}` : '';
+}
+
+function previewRenderOptions(slideNumber?: SlideNumber): RenderOptions {
+  return { resolveSrc: (src) => window.api.assetUrl(src), mediaPreload: 'metadata', deferVideoSrc: true, decodeImagesAsync: true, slideNumber };
 }
 
 /**
@@ -89,7 +95,7 @@ function previewRenderOptions(): RenderOptions {
  * page, whose previews are frozen and gated by `previewSurface`: the caller
  * then builds afresh.
  */
-function previewPatch(thumb: HTMLElement, previous: Slide, slide: Slide): (() => void) | null {
+function previewPatch(thumb: HTMLElement, previous: Slide, slide: Slide, slideNumber?: SlideNumber): (() => void) | null {
   const changed = changedSlideObjects(previous, slide);
   if (!changed) return null;
   const before = new Map(previous.elements.map((element) => [element.id, element]));
@@ -104,7 +110,7 @@ function previewPatch(thumb: HTMLElement, previous: Slide, slide: Slide): (() =>
   const nodes = changed.map((element) => drawn.get(element.id));
   if (nodes.some((node) => !node)) return null;
   return () => {
-    const options = previewRenderOptions();
+    const options = previewRenderOptions(slideNumber);
     changed.forEach((element, i) => nodes[i]!.replaceWith(renderElement(element, options)));
   };
 }
@@ -161,6 +167,8 @@ export class SlideRail {
    * yet, so the previews went black.
    */
   private thumbCache = new Map<unknown, HTMLElement>();
+  /** The deck's slide numbers as last drawn, computed once per refresh. */
+  private numbering = new Map<string, SlideNumber>();
   /**
    * Runs of consecutive hidden slides the user has expanded, keyed by the id
    * of the run's first slide. Runs of two or more hidden slides collapse into
@@ -308,7 +316,7 @@ export class SlideRail {
         continue;
       }
       const thumb = this.thumbCache.get(previous);
-      const patch = thumb && cached.row.contains(thumb) ? previewPatch(thumb, previous, slide) : null;
+      const patch = thumb && cached.row.contains(thumb) ? previewPatch(thumb, previous, slide, this.numbering.get(slide.id)) : null;
       if (!patch) return false;
       updates.push({ previous, slide, row: cached.row, index, patch });
     }
@@ -388,6 +396,7 @@ export class SlideRail {
 
   render(): void {
     const { deck, slideIndex, slideSelection } = this.store.get();
+    this.numbering = slideNumbers(deck.slides);
     this.renderedSlides = deck.slides;
     this.highlightedSlideIndex = slideIndex;
     this.highlightedSelection = new Set(slideSelection);
@@ -612,7 +621,17 @@ export class SlideRail {
     deck: ReturnType<EditorStore['get']>['deck'],
     slide: ReturnType<EditorStore['get']>['deck']['slides'][number],
   ): HTMLElement {
+    const slideNumber = this.numbering.get(slide.id);
+    const drawnNumber = numberLabel(slideNumber);
     let thumb = this.thumbCache.get(slide);
+    // A slide showing its number is drawn again when the number moved (a slide
+    // before it hidden, added, moved), though the slide itself did not change.
+    if (thumb && usesSlideNumbers(slide) && thumb.dataset.slideNumber !== drawnNumber) {
+      this.thumbResizeObserver?.unobserve(thumb);
+      releasePreviewVideos(thumb);
+      this.thumbCache.delete(slide);
+      thumb = undefined;
+    }
     if (thumb) {
       // Map insertion order is the LRU order.
       this.thumbCache.delete(slide);
@@ -628,7 +647,8 @@ export class SlideRail {
       thumb.className = 'rail-thumb';
       thumb.dataset.canvasWidth = String(deck.canvas.w);
       thumb.style.setProperty('--rail-thumb-aspect', `${deck.canvas.w} / ${deck.canvas.h}`);
-      thumb.appendChild(previewSurface(slide, deck.canvas));
+      thumb.appendChild(previewSurface(slide, deck.canvas, slideNumber));
+      thumb.dataset.slideNumber = drawnNumber;
       this.scaleThumb(thumb);
       this.thumbResizeObserver?.observe(thumb);
       this.thumbCache.set(slide, thumb);
@@ -768,6 +788,13 @@ export class SlideRail {
     selections.replaceChildren(...boxes);
   }
 
+  /** A row drawn with a number its slide no longer has (a slide before it hidden, say). */
+  private numberMoved(row: HTMLElement, slide: Slide): boolean {
+    const thumb = row.querySelector<HTMLElement>(':scope > .rail-thumb');
+    return Boolean(thumb) && usesSlideNumbers(slide)
+      && thumb!.dataset.slideNumber !== numberLabel(this.numbering.get(slide.id));
+  }
+
   /** One slide row: number, cached thumbnail, hidden badge, handlers. */
   private buildItem(
     deck: ReturnType<EditorStore['get']>['deck'],
@@ -777,7 +804,7 @@ export class SlideRail {
   ): HTMLElement {
     const slide = deck.slides[i];
     const cached = this.rowCache.get(slide);
-    if (cached && cached.index === i && cached.row.parentElement === this.host) {
+    if (cached && cached.index === i && cached.row.parentElement === this.host && !this.numberMoved(cached.row, slide)) {
       // Same slide object at the same position: the row's listeners, comment
       // badge and hidden badge are all still right. Refresh only what the
       // store decides per render, and re-arm the visibility observer the

@@ -6,6 +6,7 @@ import { renderSlide } from '../player/render.js';
 import { applyStaticSlideState } from '../player/staticState.js';
 import { holdVideoSource, showWebPagesAtStep } from './readiness.js';
 import { prepareCodeBlocks } from '../player/codeRender.js';
+import { slideNumbers } from '@shared/slideNumbers.js';
 
 /**
  * Building the printable pages for a deck, shared by the two ways a PDF is
@@ -49,6 +50,7 @@ export function buildPrintPages(
 ): PrintPage[] {
   const { deck, mode, includeHidden = false, slideFilter = null, resolveSrc } = options;
   prepareCodeBlocks(deck);
+  const numbering = slideNumbers(deck.slides);
   const pages: PrintPage[] = [];
   for (const slide of deck.slides) {
     if (slide.skipped && !includeHidden) continue;
@@ -66,7 +68,7 @@ export function buildPrintPages(
       // here: it pins the frame under a timeout, and 'metadata' would leave
       // that seek racing the network — nondeterministic frames in the
       // PDF-vs-player pixel test. The source itself is held back below.
-      stage.appendChild(renderSlide(slide, { resolveSrc }));
+      stage.appendChild(renderSlide(slide, { resolveSrc, slideNumber: numbering.get(slide.id) }));
       const state = resolveState(slide, step);
       applyStaticSlideState(stage, slide, state);
       for (const video of stage.querySelectorAll('video')) holdVideoSource(video);

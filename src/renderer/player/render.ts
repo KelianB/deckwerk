@@ -19,6 +19,7 @@ import { renderAudioBody } from './audioRender.js';
 import renderMathInElement from 'katex/contrib/auto-render';
 import 'katex/dist/katex.min.css';
 import { katexTermOptions } from '@shared/equationTerms.js';
+import { fillSlideNumbers, type SlideNumber } from '@shared/slideNumbers.js';
 
 /**
  * deck.json -> DOM.
@@ -77,6 +78,12 @@ export interface RenderOptions {
    * (editingLatencyBrowser.test.ts).
    */
   decodeImagesAsync?: boolean;
+  /**
+   * The slide's number, for `{{slide}}` / `{{slides}}` in its text
+   * (slideNumbers.ts). Surfaces that show the slide as the audience sees it
+   * pass it; without it the tokens show as written (masters, the agent format).
+   */
+  slideNumber?: SlideNumber;
 }
 
 /** Give a picture its source, or park it for the host (`deferImageSrc`). */
@@ -757,9 +764,9 @@ function renderBody(el: SlideElement, opts: RenderOptions): HTMLElement | SVGEle
       // KaTeX auto-render does not exclude escaped delimiter characters before
       // pairing `$...$`. Protect literal dollars, render, then restore them.
       const escapedDollar = '\uE000';
-      const authored = el.table
+      const authored = fillSlideNumbers(el.table
         ? applyTableColumnWidths(el.html, el.table.columnWidths)
-        : el.html;
+        : el.html, opts.slideNumber);
       content.innerHTML = authored.replace(/\\\$/g, escapedDollar);
       renderMathInElement(content, {
         // Standard TeX convention: display math first so $$ is not consumed

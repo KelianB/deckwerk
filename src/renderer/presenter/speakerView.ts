@@ -5,6 +5,7 @@ import { revealImagesWhenDecoded } from '../player/imageDecode.js';
 import { freezePreviewVideos, releasePreviewVideos } from '../player/previewPoster.js';
 import { applyStageScale, renderSlide, rewriteCssAssetUrls } from '../player/render.js';
 import { prepareCodeBlocks } from '../player/codeRender.js';
+import { slideNumbers, type SlideNumber } from '@shared/slideNumbers.js';
 import { applyStaticSlideState } from '../player/staticState.js';
 import { formatElapsed, formatWallClock, presentationLabel } from './model.js';
 import { videoRateChangeForKey } from '../player/videoRate.js';
@@ -310,6 +311,7 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
   }
 
   let deck: Deck | null = null;
+  let numbering = new Map<string, SlideNumber>();
   let theme: HTMLStyleElement | null = null;
   let state: PresentationState = {
     cursor: { slide: 0, step: 0 },
@@ -360,7 +362,12 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
     if (!slide) return;
     const stage = document.createElement('div');
     stage.className = 'stage';
-    stage.appendChild(renderSlide(slide, { resolveSrc, mediaPreload: 'metadata', deferVideoSrc: true }));
+    stage.appendChild(renderSlide(slide, {
+      resolveSrc,
+      mediaPreload: 'metadata',
+      deferVideoSrc: true,
+      slideNumber: numbering.get(slide.id),
+    }));
     target.appendChild(stage);
     applyStaticSlideState(stage, slide, resolveState(slide, step));
     const bounds = target.getBoundingClientRect();
@@ -807,6 +814,7 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
     setDeck(next) {
       commitNotes();
       deck = next;
+      numbering = slideNumbers(next?.slides ?? []);
       if (next) prepareCodeBlocks(next);
       render();
     },

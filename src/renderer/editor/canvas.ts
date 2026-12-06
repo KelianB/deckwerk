@@ -164,6 +164,7 @@ import {
   spacingGuides,
 } from './snapping.js';
 import { sameSlideDrawing, type EditorStore } from './store.js';
+import { slideNumbers, usesSlideNumbers, type SlideNumber } from '@shared/slideNumbers.js';
 import { deleteTableRows, insertTableRow } from './tableRows.js';
 
 export type TableSelection = {
@@ -1013,6 +1014,8 @@ export class EditorCanvas {
   private renderedSlide: Slide | null = null;
   /** Position of `renderedSlide`, so lookahead images are adopted only on navigation. */
   private renderedSlideIndex: number | null = null;
+  /** The number `{{slide}}` shows on `renderedSlide`. */
+  private renderedSlideNumber: SlideNumber | undefined;
   /** Decoded images for the next visible slide, bounded to that one slide. */
   private warmedImages = new Map<string, HTMLImageElement>();
   private warmingSlide: Slide | null = null;
@@ -1369,14 +1372,24 @@ export class EditorCanvas {
       return;
     }
 
+    // Hiding, adding or moving another slide can renumber this one without
+    // changing it: a slide showing its number is then rebuilt.
+    const slideNumber = slideNumbers(deck.slides).get(slide.id);
+    const renumbered = usesSlideNumbers(slide)
+      && (slideNumber?.number !== this.renderedSlideNumber?.number || slideNumber?.total !== this.renderedSlideNumber?.total);
+    // Recorded once drawn: a rebuild that first commits an open edit must leave
+    // the commit's nested render seeing the renumber too.
+    if (!renumbered) this.renderedSlideNumber = slideNumber;
+
     // A speaker-note edit hands out a new slide object that draws exactly the
     // same picture. Treat it like the same slide: re-styling every element and
     // repainting the slide layer for each keystroke in the notes drawer made
     // the heavy images on screen re-decode, and the sidebar thumbnails with
     // them.
     if (
-      slide === this.renderedSlide
-      || (this.renderedSlide !== null && sameSlideDrawing(this.renderedSlide, slide))
+      !renumbered
+      && (slide === this.renderedSlide
+        || (this.renderedSlide !== null && sameSlideDrawing(this.renderedSlide, slide)))
     ) {
       this.renderedSlide = slide;
       this.rescale();
@@ -1395,7 +1408,7 @@ export class EditorCanvas {
     // individually. That is what lets a collaborator's typing stream in
     // without destroying the contenteditable node (and caret) of a text box
     // being edited on this machine.
-    if (this.renderedSlide && sameStructure(this.renderedSlide, slide, true)) {
+    if (!renumbered && this.renderedSlide && sameStructure(this.renderedSlide, slide, true)) {
       const previous = this.renderedSlide;
       this.renderedSlide = slide;
       this.patchChangedHtml(slide, previous);
@@ -1420,6 +1433,7 @@ export class EditorCanvas {
         (src) => window.api.assetUrl(src),
         {
           context: 'an in-place patch',
+          slideNumber,
           // Live pages deliberately differ from the preview render.
           skipElementIds: [
             ...(this.editingId ? [this.editingId] : []),
@@ -1475,10 +1489,11 @@ export class EditorCanvas {
 
     this.harvestVideos();
     prepareCodeBlocks(this.store.get().deck);
+    this.renderedSlideNumber = slideNumber;
     const rendered = renderSlide(
       slide,
       // A slide being stepped to shows at once, its pictures as they decode.
-      { resolveSrc: (src) => window.api.assetUrl(src), mediaPreload: 'metadata', decodeImagesAsync: slideChanged },
+      { resolveSrc: (src) => window.api.assetUrl(src), mediaPreload: 'metadata', decodeImagesAsync: slideChanged, slideNumber },
     );
     if (slideChanged) this.adoptWarmedImages(rendered);
     this.slideLayer.replaceChildren(rendered);
@@ -1877,7 +1892,7 @@ export class EditorCanvas {
         `[data-element-id="${CSS.escape(el.id)}"]`,
       );
       if (!node) continue;
-      node.replaceWith(renderElement(el, { resolveSrc: (src) => window.api.assetUrl(src) }));
+      node.replaceWith(renderElement(el, { resolveSrc: (src) => window.api.assetUrl(src), slideNumber: this.renderedSlideNumber }));
     }
   }
 
@@ -6768,7 +6783,7 @@ export class EditorCanvas {
       `[data-element-id="${CSS.escape(el.id)}"]`,
     );
     if (!node) return;
-    const fresh = renderElement(el, { resolveSrc: (src) => window.api.assetUrl(src) });
+    const fresh = renderElement(el, { resolveSrc: (src) => window.api.assetUrl(src), slideNumber: this.renderedSlideNumber });
     const rendered = fresh.querySelector<HTMLElement>('.text-content');
     if (!rendered || rendered.innerHTML === body.innerHTML) return;
     node.replaceWith(fresh);

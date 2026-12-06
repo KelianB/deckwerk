@@ -21,6 +21,7 @@
  */
 import type { Slide } from '../../shared/deck.js';
 import { renderSlide } from '../player/render.js';
+import type { SlideNumber } from '../../shared/slideNumbers.js';
 import { ungateVideoLoad } from '../player/mediaLoadGate.js';
 import { releaseDecodedVideo } from '../player/decodedVideoPool.js';
 
@@ -91,11 +92,11 @@ export function findRenderDivergences(
   slideLayer: HTMLElement,
   slide: Slide,
   resolveSrc: (src: string) => string,
-  options: { skipElementIds?: Iterable<string> } = {},
+  options: { skipElementIds?: Iterable<string>; slideNumber?: SlideNumber } = {},
 ): RenderDivergence[] {
   const live = slideLayer.querySelector<HTMLElement>(':scope > .slide');
   if (!live) return [];
-  const fresh = renderSlide(slide, { resolveSrc, mediaPreload: 'metadata' });
+  const fresh = renderSlide(slide, { resolveSrc, mediaPreload: 'metadata', slideNumber: options.slideNumber });
   try {
     return compareSlides(live, fresh, slide, options);
   } finally {
@@ -166,7 +167,7 @@ export function assertNoRenderDivergence(
   slideLayer: HTMLElement,
   slide: Slide,
   resolveSrc: (src: string) => string,
-  options: { skipElementIds?: Iterable<string>; context?: string } = {},
+  options: { skipElementIds?: Iterable<string>; slideNumber?: SlideNumber; context?: string } = {},
 ): void {
   const divergences = findRenderDivergences(slideLayer, slide, resolveSrc, options);
   if (divergences.length === 0) return;
@@ -195,7 +196,7 @@ export function reportRenderDivergences(
   slideLayer: HTMLElement,
   slide: Slide,
   resolveSrc: (src: string) => string,
-  options: { skipElementIds?: Iterable<string>; context?: string } = {},
+  options: { skipElementIds?: Iterable<string>; slideNumber?: SlideNumber; context?: string } = {},
 ): void {
   if (!reportingEnabled) return;
   let divergences: RenderDivergence[];
