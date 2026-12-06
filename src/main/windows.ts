@@ -123,6 +123,12 @@ function showFullscreenWindow(win: BrowserWindow): void {
   win.setFullScreen(true);
 }
 
+/** An ordinary window of a windowed show. */
+function showOrdinaryWindow(win: BrowserWindow): void {
+  if (HEADLESS_TEST) return;
+  win.show();
+}
+
 /**
  * Minimum window size, as the platform will actually honour it.
  *
@@ -203,29 +209,33 @@ export function createCollabHostWindow(url: string, state?: WindowContinuityStat
 }
 
 /**
- * Fullscreen presentation. Prefers an external display when one is attached,
- * which is the normal case at a talk, and keeps the editor usable behind it.
+ * The audience's presentation window: fullscreen, preferring an external
+ * display when one is attached (the normal case at a talk) and keeping the
+ * editor usable behind it; or, windowed, an ordinary window (one to share in a
+ * video call, for instance).
  */
 export function createPresentWindow(
   cursorSlide = 0,
   displayId?: number,
   endSlideIndex?: number,
   visible = true,
+  windowed = false,
 ): BrowserWindow {
   const { displays, primary } = presentationScreens();
   const target = chooseDisplayById(displays, displayId, chooseAudienceDisplay(displays, primary));
 
   const win = new BrowserWindow({
-    x: target.bounds.x,
-    y: target.bounds.y,
-    width: target.bounds.width,
-    height: target.bounds.height,
+    ...(windowed ? windowedSlidesBounds(target.workArea) : target.bounds),
+    useContentSize: windowed,
     backgroundColor: '#000000',
-    fullscreen: visible,
+    fullscreen: visible && !windowed,
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      backgroundThrottling: !HEADLESS_TEST,
+      // A windowed show may sit behind other windows (Speaker View, say) while
+      // it is still being watched, shared in a video call for instance: it must
+      // keep drawing. Throttling it would also slow its timers and builds.
+      backgroundThrottling: !HEADLESS_TEST && !windowed,
       // A hidden window is never mapped, so it gets no compositor frames and
       // every DevTools input event waits out a ~1 s fallback. Offscreen
       // rendering keeps producing frames with nothing on screen.
@@ -240,9 +250,43 @@ export function createPresentWindow(
     },
   });
   openWebLinksExternally(win);
-  if (visible) win.once('ready-to-show', () => showFullscreenWindow(win));
+  if (windowed) win.once('ready-to-show', () => showOrdinaryWindow(win));
+  else if (visible) win.once('ready-to-show', () => showFullscreenWindow(win));
   loadAudiencePage(win, { slide: cursorSlide, endSlide: endSlideIndex });
   return win;
+}
+
+type Area = { x: number; y: number; width: number; height: number };
+
+/**
+ * Present in a window: the slides at 16:9, up to 1280 wide, near the top-left
+ * of the screen, and Speaker View beside and over the rest of it. Both are
+ * ordinary windows the presenter moves and resizes; these are where they start.
+ */
+export function windowedSlidesBounds(workArea: Area): Area {
+  const width = Math.round(Math.min(1280, workArea.width * 0.6));
+  return { x: workArea.x + 40, y: workArea.y + 40, width, height: Math.round(width * 9 / 16) };
+}
+
+export function windowedSpeakerBounds(workArea: Area): Area {
+  const width = Math.round(workArea.width * 0.7);
+  const height = Math.round(workArea.height * 0.8);
+  return { x: workArea.x + workArea.width - width - 40, y: workArea.y + workArea.height - height - 40, width, height };
+}
+
+/**
+ * Swap windows, a windowed show's Switch displays: the two windows trade
+ * places and sizes, maximised or not, and each keeps its page. A window shared
+ * in a call goes on showing what it showed, and nothing reloads.
+ */
+export function swapWindowPlaces(a: BrowserWindow, b: BrowserWindow): void {
+  const place = (win: BrowserWindow) => ({ bounds: win.getNormalBounds(), maximized: win.isMaximized() });
+  const [placeA, placeB] = [place(a), place(b)];
+  for (const [win, to] of [[a, placeB], [b, placeA]] as const) {
+    if (win.isMaximized()) win.unmaximize();
+    win.setBounds(to.bounds);
+    if (to.maximized) win.maximize();
+  }
 }
 
 /**
@@ -280,24 +324,25 @@ export function loadAudiencePage(win: BrowserWindow, start: AudiencePageStart): 
   loadRenderer(win, 'present', audiencePageQuery(start));
 }
 
-/** Load (or reload) Speaker View into a presentation window. */
-export function loadSpeakerPage(win: BrowserWindow): void {
-  loadRenderer(win, 'presenter');
+/**
+ * Load (or reload) Speaker View into a presentation window. A windowed show's
+ * Speaker View labels its swap Swap windows: it trades the windows' places.
+ */
+export function loadSpeakerPage(win: BrowserWindow, windowed = false): void {
+  loadRenderer(win, 'presenter', windowed ? '?windowed=1' : '');
 }
 
-/** Fullscreen control surface; the audience window remains fullscreen separately. */
+/** Speaker View: fullscreen control surface, or an ordinary window in a windowed show. */
 export function createPresenterWindow(
   displayId?: number,
   visibleAboveFullscreen = false,
+  windowed = false,
 ): BrowserWindow {
   const { displays, primary } = presentationScreens();
   const target = chooseDisplayById(displays, displayId, primary);
   const win = new BrowserWindow({
-    x: target.bounds.x,
-    y: target.bounds.y,
-    width: target.bounds.width,
-    height: target.bounds.height,
-    fullscreen: true,
+    ...(windowed ? windowedSpeakerBounds(target.workArea) : target.bounds),
+    fullscreen: !windowed,
     autoHideMenuBar: true,
     backgroundColor: APP_BACKGROUND,
     title: 'Speaker View',
@@ -316,10 +361,13 @@ export function createPresenterWindow(
   });
   openWebLinksExternally(win);
   win.once('ready-to-show', () => {
-    if (visibleAboveFullscreen) showSpeakerWindowAboveFullscreen(win);
+    // A windowed show's Speaker View is an ordinary window, never on top:
+    // other apps (a video call, say) stay reachable.
+    if (windowed) showOrdinaryWindow(win);
+    else if (visibleAboveFullscreen) showSpeakerWindowAboveFullscreen(win);
     else showFullscreenWindow(win);
   });
-  loadSpeakerPage(win);
+  loadSpeakerPage(win, windowed);
   return win;
 }
 

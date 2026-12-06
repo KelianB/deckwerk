@@ -34,7 +34,7 @@ export interface DeckWindowState {
   present: BrowserWindow | null;
   presenter: BrowserWindow | null;
   presentationState: PresentationState | null;
-  presentationDisplays: { audienceDisplayId: number; presenterDisplayId: number } | null;
+  presentationDisplays: { audienceDisplayId: number; presenterDisplayId: number; windowed?: boolean } | null;
   trim: BrowserWindow | null;
   raster: BrowserWindow | null;
   /** Every live window of this document, editor included. */

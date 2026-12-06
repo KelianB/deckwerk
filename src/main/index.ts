@@ -108,6 +108,7 @@ import {
   loadAudiencePage,
   loadSpeakerPage,
   showSpeakerWindowAboveFullscreen,
+  swapWindowPlaces,
   type WindowContinuityState,
 } from './windows.js';
 import {
@@ -203,8 +204,9 @@ function openSpeakerWindow(
   state: DeckWindowState,
   displayId: number,
   visibleAboveFullscreen: boolean,
+  windowed = false,
 ): BrowserWindow {
-  const win = createPresenterWindow(displayId, visibleAboveFullscreen);
+  const win = createPresenterWindow(displayId, visibleAboveFullscreen, windowed);
   state.presenter = win;
   attachWindow(state, win);
   sendStateWhenLoaded(state, win);
@@ -805,6 +807,9 @@ app.whenReady().then(async () => {
     const { primary } = presentationScreens();
     for (const state of editorStates()) {
       if (!state.present || state.present.isDestroyed()) continue;
+      // Ordinary windows stay where the presenter put them; the system moves
+      // them off a display that went away.
+      if (state.presentationDisplays?.windowed) continue;
       state.presentationDisplays = {
         audienceDisplayId: primary.id,
         presenterDisplayId: primary.id,
@@ -1267,6 +1272,18 @@ function registerHandlers(): void {
     // presentation's projector, if there is one, is left exactly as it is.
     const state = requireOwner(event);
     const { displays, primary } = presentationScreens();
+    if (options.windowed && !(state.present && !state.present.isDestroyed())) {
+      // Present in a window: both windows on the main screen, as ordinary windows,
+      // so the slides can be shared (e.g. in a video call) while controlled with Speaker View
+      state.presentationState = null;
+      state.presentationDisplays = { audienceDisplayId: primary.id, presenterDisplayId: primary.id, windowed: true };
+      const audience = createPresentWindow(slideIndex, primary.id, options.endSlideIndex, true, true);
+      state.present = audience;
+      attachWindow(state, audience);
+      openSpeakerWindow(state, primary.id, false, true);
+      endShowWhenClosed(state, audience);
+      return;
+    }
     if (state.present && !state.present.isDestroyed()) {
       if (options.speakerView && (!state.presenter || state.presenter.isDestroyed())) {
         const audienceDisplay = chooseDisplayById(
@@ -1343,7 +1360,13 @@ function registerHandlers(): void {
       // Only the current Speaker View may switch. A second press of a
       // double-click can reach the window that was Speaker View a moment ago
       // and would otherwise switch straight back.
-      if (event.sender === state.presenter?.webContents) swapPresentationDisplayRoles(state);
+      if (event.sender !== state.presenter?.webContents) return;
+      // A windowed show swaps where its two windows are, not what they show.
+      if (state.presentationDisplays?.windowed) {
+        if (state.present && !state.present.isDestroyed()) swapWindowPlaces(state.present, state.presenter);
+      } else {
+        swapPresentationDisplayRoles(state);
+      }
       return;
     }
     state.present?.webContents.send(IPC.presentCommand, command);

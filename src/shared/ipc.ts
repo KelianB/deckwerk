@@ -308,6 +308,13 @@ export interface PresentOptions {
   presenterDisplayId?: number;
   /** Open Speaker View even when audience and presenter resolve to one display. */
   speakerView?: boolean;
+  /**
+   * Present in ordinary windows, e.g. for sharing the slides in a video call from
+   * one screen: the slides are in a resizable window that keeps drawing while
+   * other windows cover it, and Speaker View in another. Neither is fullscreen
+   * or always on top, so other apps stay reachable.
+   */
+  windowed?: boolean;
   /** Inclusive last slide when presenting a multi-slide rail selection. */
   endSlideIndex?: number;
 }

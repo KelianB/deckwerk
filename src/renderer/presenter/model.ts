@@ -12,3 +12,8 @@ export function formatWallClock(date: Date, locale?: string): string {
 export function presentationLabel(state: PresentationState, slideCount: number): string {
   return `Slide ${state.cursor.slide + 1} / ${slideCount} · Build ${state.cursor.step + 1} / ${state.steps}`;
 }
+
+export function presentationWindowTitle(deckTitle: string): string {
+  const name = deckTitle.trim();
+  return name ? `${name} — Presentation` : 'Presentation';
+}

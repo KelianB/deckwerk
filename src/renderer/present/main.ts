@@ -14,6 +14,7 @@ import { selectionPreventsAdvance } from '../player/presentationPointer.js';
 import { rewriteCssAssetUrls } from '../player/render.js';
 import { createLaserPointer } from '../player/laserPointer.js';
 import { createStageMagnifier } from '../player/magnifier.js';
+import { presentationWindowTitle } from '../presenter/model.js';
 
 /**
  * The fullscreen presentation window. Thin by design: it renders the deck with
@@ -104,6 +105,7 @@ async function applyTheme(): Promise<void> {
 }
 
 function start(nextSession: DeckSession): void {
+  document.title = presentationWindowTitle(nextSession.deck.title);
   const params = new URLSearchParams(location.search);
   const startSlide = Number(params.get('slide') ?? 0);
   const endSlide = params.has('endSlide') ? Number(params.get('endSlide')) : null;

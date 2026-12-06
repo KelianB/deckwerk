@@ -411,7 +411,7 @@ Question? Ask your agent!, Appearance, Interface size), the deck's name,
 Keynote…, PowerPoint…; Save As…, Upload to Server…, Export PDF…, Export Web…);
 in the middle
 **Text ▾**, **Shape ▾**, **Pen**, **Table**, **Media**; on the right **Agent…**,
-**Collaborate** and **Present** (▾: Present in Speaker View). The slide rail is
+**Collaborate** and **Present** (▾: Present in Speaker View, Present in a window). The slide rail is
 on the left, the inspector tabs **Props**, **Design** and **Build** on the
 right. On the canvas: the objects list (layers button, top left), speaker notes
 (bottom left) and the zoom pill (bottom right: All slides, rulers, −, zoom, +,
@@ -464,7 +464,7 @@ are not imported. There is no PDF import.
 ## Presenting {#presenting}
 
 Tutorial slide: `slide-475`
-Also called: present, slideshow, play, start presentation, full screen, blank screen, black screen, present selected slides, presentation keys, clicker
+Also called: present, slideshow, play, start presentation, full screen, blank screen, black screen, present selected slides, presentation keys, clicker, present in a window, windowed, share slides in a video call
 Where: Present (top right)
 
 **Present** starts from the current slide; select several slides in the rail
@@ -473,7 +473,10 @@ previous: ← ↑ PageUp Backspace or a right-click; Home: first slide; B blanks
 screen (B again restores it); > / ] faster video, < / [ slower, = normal; Esc
 ends. Hidden slides are skipped and links open when clicked. With two displays
 the audience goes to the second and Speaker View opens on yours; **▾ → Present
-in Speaker View** forces Speaker View on one screen. Any USB or Bluetooth
+in Speaker View** forces Speaker View on one screen. **▾ → Present in a window**
+opens the slides and Speaker View as ordinary windows on one screen, so the
+slides window can be shared in a video call; **Swap windows** in Speaker View
+trades their places and sizes. Any USB or Bluetooth
 presentation clicker works (it sends these keys).
 
 ## Speaker notes {#speaker-notes}

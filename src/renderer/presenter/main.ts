@@ -18,11 +18,18 @@ installWindowApiPosterProvider();
  * collaboration client; this file is only the Electron transport for it.
  */
 
+// Present in a window: the swap trades the two windows' places and sizes.
+const windowed = new URLSearchParams(location.search).get('windowed') === '1';
+
 const view = createSpeakerView({
   host: document.getElementById('root')!,
   resolveSrc: (src) => window.api.assetUrl(src),
   onCommand: (command) => window.api.sendPresentCommand(command),
   onNotesChange: (slideId, notes) => window.api.editPresentNotes(slideId, notes),
+  ...(windowed ? {
+    swapLabel: 'Swap windows',
+    swapTitle: 'Swap the places and sizes of the slides and Speaker View windows',
+  } : {}),
 });
 
 async function load(session: DeckSession): Promise<void> {
