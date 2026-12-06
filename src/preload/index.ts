@@ -253,6 +253,8 @@ const api = {
     ipcRenderer.send(IPC.presentNotesEdit, { slideId, notes }),
   onPresentNotesEdit: (fn: (edit: { slideId: string; notes: string }) => void): (() => void) =>
     on(IPC.presentNotesEdit, fn),
+  requestPresentExit: (): Promise<boolean> => ipcRenderer.invoke(IPC.presentExitRequest),
+  onPresentConfirmExit: (fn: () => void): (() => void) => on(IPC.presentConfirmExit, fn),
   onPresentEnded: (fn: (slideIndex: number) => void): (() => void) =>
     on(IPC.presentEnded, fn),
 

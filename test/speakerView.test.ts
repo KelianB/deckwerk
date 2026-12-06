@@ -898,7 +898,7 @@ describe('speaker view', () => {
     expect(commands).toHaveLength(5);
   });
 
-  it('uses O for the rail, and Escape ends the show even while the rail is open', () => {
+  it('uses O for the rail, and Escape asks to end the show even while the rail is open', () => {
     const view = open();
     view.setDeck(deckOf(['Intro', 'Method']));
     const unbind = bindSpeakerKeys(window, (command) => commands.push(command), view);
@@ -907,14 +907,88 @@ describe('speaker view', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
     expect(commands).toEqual([{ type: 'next' }]);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-    expect(commands).toEqual([{ type: 'next' }, { type: 'exit' }]);
+    expect(view.isExitConfirmOpen()).toBe(true);
+    // Escape again cancels, as in any dialog.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(view.isExitConfirmOpen()).toBe(false);
+    expect(commands).toEqual([{ type: 'next' }]);
     // The grid is a dialog over everything: Escape closes it first.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', cancelable: true }));
     expect(view.isGridOpen()).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     expect(view.isGridOpen()).toBe(false);
-    expect(commands).toEqual([{ type: 'next' }, { type: 'exit' }]);
+    expect(view.isExitConfirmOpen()).toBe(false);
+    expect(commands).toEqual([{ type: 'next' }]);
     unbind();
+    view.destroy();
+  });
+
+  it('asks before Escape ends the show, in a modal dialog: Enter ends, Escape cancels, arrows choose', () => {
+    const view = open();
+    view.setDeck(deckOf(['Intro', 'Method']));
+    const unbind = bindSpeakerKeys(window, (command) => commands.push(command), view);
+    const dialog = () => document.querySelector<HTMLElement>('.speaker-exit-confirm');
+    const button = (label: string) => [...dialog()!.querySelectorAll('button')].find((node) => node.textContent === label)!;
+    /** A key as a person presses it: at whatever has focus. */
+    const press = (key: string) => (document.activeElement ?? window)
+      .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+    press('Escape');
+    expect(commands).toEqual([]);
+    expect(dialog()!.textContent).toContain('End the presentation?');
+    expect(dialog()!.querySelector('.speaker-exit-hint')!.textContent).toBe('Esc to continue');
+    // End show has focus: Enter presses it (natively; checked in a real browser).
+    expect(document.activeElement).toBe(button('End show'));
+    // Arrows and Tab move between its two buttons, and not the slides.
+    press('ArrowRight');
+    expect(document.activeElement).toBe(button('Continue'));
+    press('ArrowLeft');
+    press('Tab');
+    expect(document.activeElement).toBe(button('Continue'));
+    // Modal: no other key acts while it is open, Enter included.
+    press('Enter');
+    press('PageDown');
+    press('b');
+    expect(commands).toEqual([]);
+    expect(dialog()).not.toBeNull();
+    // Escape cancels; the keys are the slides' again.
+    press('Escape');
+    expect(dialog()).toBeNull();
+    press('ArrowRight');
+    expect(commands).toEqual([{ type: 'next' }]);
+    commands.length = 0;
+
+    // Its End button reads like the footer's, and ends the show; Continue keeps it going.
+    press('Escape');
+    button('Continue').click();
+    expect(dialog()).toBeNull();
+    press('Escape');
+    button('End show').click();
+    expect(commands).toEqual([{ type: 'exit' }]);
+    expect(dialog()).toBeNull();
+
+    // A click outside cancels; so does being asked again while open (Escape in the slides window).
+    press('Escape');
+    dialog()!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(dialog()).toBeNull();
+    view.confirmExit();
+    view.confirmExit();
+    expect(dialog()).toBeNull();
+    expect(commands).toEqual([{ type: 'exit' }]);
+
+    // Going away takes an open dialog with it.
+    press('Escape');
+    unbind();
+    view.destroy();
+    expect(dialog()).toBeNull();
+  });
+
+  it('asks the shell\'s own question where its exit does less than end the show', () => {
+    const view = open({ endLabel: 'Close Speaker View', exitQuestion: 'Close Speaker View?' });
+    view.confirmExit();
+    const dialog = document.querySelector<HTMLElement>('.speaker-exit-confirm')!;
+    expect(dialog.querySelector('h2')!.textContent).toBe('Close Speaker View?');
+    expect([...dialog.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['Continue', 'Close Speaker View']);
     view.destroy();
   });
 });
@@ -934,6 +1008,7 @@ describe('desktop Speaker View window', () => {
     const sent: PresentationCommand[] = [];
     let deckListener: ((session: { deck: Deck }) => void) | null = null;
     let stateListener: ((state: PresentationState) => void) | null = null;
+    let confirmExitListener: (() => void) | null = null;
     const deck = deckOf(['Opening', 'Middle', 'Close']);
     vi.stubGlobal('api', {
       assetUrl: (src: string) => src,
@@ -941,6 +1016,7 @@ describe('desktop Speaker View window', () => {
       getDeck: async () => ({ deck }),
       onDeckState: (fn: (session: { deck: Deck }) => void) => { deckListener = fn; },
       onPresentState: (fn: (state: PresentationState) => void) => { stateListener = fn; },
+      onPresentConfirmExit: (fn: () => void) => { confirmExitListener = fn; },
       sendPresentCommand: (command: PresentationCommand) => sent.push(command),
       editPresentNotes: vi.fn(),
     });
@@ -968,5 +1044,19 @@ describe('desktop Speaker View window', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
     expect(sent.map((command) => command.type)).toEqual(['swapDisplays', 'exit', 'next']);
 
+    // Escape pressed in the slides window asks here; Escape here cancels, End show ends.
+    const dialog = () => document.querySelector<HTMLElement>('.speaker-exit-confirm');
+    confirmExitListener!();
+    expect(dialog()).not.toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(dialog()).toBeNull();
+    confirmExitListener!();
+    dialog()!.querySelector<HTMLButtonElement>('.danger')!.click();
+    expect(sent.map((command) => command.type)).toEqual(['swapDisplays', 'exit', 'next', 'exit']);
+    // A second Escape in the slides window, focus having gone back there, cancels too.
+    confirmExitListener!();
+    confirmExitListener!();
+    expect(dialog()).toBeNull();
+    expect(sent.map((command) => command.type)).toEqual(['swapDisplays', 'exit', 'next', 'exit']);
   });
 });

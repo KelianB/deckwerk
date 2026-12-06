@@ -1383,6 +1383,16 @@ function registerHandlers(): void {
     if (typeof edit?.slideId !== 'string' || typeof edit.notes !== 'string') return;
     if (!state.editor.isDestroyed()) state.editor.webContents.send(IPC.presentNotesEdit, edit);
   });
+  // Escape in the slides window: Speaker View asks, out of the audience's sight,
+  // and takes focus so the dialog's keys (arrows, Enter, Esc) land there.
+  // Without one, the slides ask.
+  ipcMain.handle(IPC.presentExitRequest, (event): boolean => {
+    const speaker = ownerOf(event.sender)?.presenter;
+    if (!speaker || speaker.isDestroyed()) return false;
+    speaker.webContents.send(IPC.presentConfirmExit);
+    speaker.focus();
+    return true;
+  });
 
   ipcMain.handle(IPC.trimOpen, (event, payload: { src: string; elementId: string }) => {
     const state = requireOwner(event);

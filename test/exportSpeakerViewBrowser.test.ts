@@ -554,10 +554,24 @@ it('takes the laser and the magnifier off the presentation when Speaker View clo
     await speaker.key('m', 77);
     await eventually(magnified, 'the magnifier did not reach the presentation');
 
-    // Escape closes Speaker View with the pointer still on the slide. Key-down
-    // alone: the window is gone before a key-up could reach it.
+    // Escape asks first, in the export's own words, with its button focused.
+    const dialogState = () => speaker.evaluate<{ question: string | null; focused: string | null }>(`({
+      question: document.querySelector('.speaker-exit-confirm h2')?.textContent ?? null,
+      focused: document.activeElement?.closest('.speaker-exit-confirm') ? document.activeElement.textContent : null,
+    })`);
+    await speaker.key('Escape', 27);
+    expect(await dialogState()).toEqual({ question: 'Close Speaker View?', focused: 'Close Speaker View' });
+    // → chooses Continue, and Enter presses it: Speaker View stays.
+    await speaker.key('ArrowRight', 39);
+    expect((await dialogState()).focused).toBe('Continue');
+    await speaker.key('Enter', 13);
+    expect(await dialogState()).toEqual({ question: null, focused: null });
+    // Escape again, then Enter on the default closes Speaker View with the
+    // pointer still on the slide. Key-down alone for that one: the window is
+    // gone before a key-up could reach it.
+    await speaker.key('Escape', 27);
     await speaker.call('Input.dispatchKeyEvent', {
-      type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27,
+      type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
     }).catch(() => undefined);
     await eventually(async () => {
       const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json() as Array<{ url: string }>;

@@ -14,6 +14,7 @@ import { selectionPreventsAdvance } from '../player/presentationPointer.js';
 import { rewriteCssAssetUrls } from '../player/render.js';
 import { createLaserPointer } from '../player/laserPointer.js';
 import { createStageMagnifier } from '../player/magnifier.js';
+import { createExitPrompt } from '../player/exitPrompt.js';
 import { presentationWindowTitle } from '../presenter/model.js';
 
 /**
@@ -29,6 +30,8 @@ hideCursorWhenIdle(document.body);
 const laser = createLaserPointer(() => root.querySelector<HTMLElement>(':scope > .stage'));
 /** Speaker View's magnifier, zooming this window's slide; the laser's dot follows the zoom. */
 const magnifier = createStageMagnifier(() => root.querySelector<HTMLElement>(':scope > .stage'), () => laser.refresh());
+/** Escape's ask on the slides themselves, when no Speaker View is open to ask instead. */
+const exitPrompt = createExitPrompt(() => window.close());
 
 let player: Player | null = null;
 let session: DeckSession | null = null;
@@ -158,7 +161,8 @@ function start(nextSession: DeckSession): void {
   }
 
   bindPresentKeys(window, player, {
-    onExit: () => window.close(),
+    // Escape asks first: in Speaker View when one is open, else in a corner here.
+    onExit: () => void window.api.requestPresentExit().then((asked) => { if (!asked) exitPrompt.open(); }),
     onNext: advance,
     onPrev: retreat,
     onHome: () => player?.goToSlide(range?.start ?? 0, { play: true }),

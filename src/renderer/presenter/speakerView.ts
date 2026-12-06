@@ -40,6 +40,8 @@ export interface SpeakerViewOptions {
   swapTitle?: string;
   /** Label for the button that sends `exit`; a remote leaves rather than ending the show. */
   endLabel?: string;
+  /** What Escape asks before sending `exit`; "End the presentation?" unless the shell's exit does less. */
+  exitQuestion?: string;
   /** Further buttons for the footer, placed before End show (the browser's Remote…). */
   extraActions?: HTMLElement[];
   /**
@@ -75,6 +77,10 @@ export interface SpeakerView {
   isMagnifierOn(): boolean;
   /** Zoom in (+1: a smaller area) or out (−1: a larger one), while the magnifier is on (+/−). */
   resizeMagnifier(step: 1 | -1): void;
+  /** Ask whether to end the show (Escape); the dialog's End button, or asking again, sends `exit`. */
+  confirmExit(): void;
+  isExitConfirmOpen(): boolean;
+  closeExitConfirm(): void;
   destroy(): void;
 }
 
@@ -734,6 +740,64 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
   gridButton.addEventListener('click', toggleGrid);
   pick('.speaker-overview-close').addEventListener('click', closeOverview);
   end.addEventListener('click', send({ type: 'exit' }));
+
+  // Escape asks before ending the show; the End button and closing a window
+  // do not. On the page body rather than in the view, like the app's dialogs.
+  let exitConfirm: HTMLElement | null = null;
+  const closeExitConfirm = (): void => {
+    exitConfirm?.remove();
+    exitConfirm = null;
+  };
+  const confirmExit = (): void => {
+    // Asked again while open: Escape pressed again in the slides window cancels,
+    // as it does here.
+    if (exitConfirm) {
+      closeExitConfirm();
+      return;
+    }
+    const overlay = document.createElement('div');
+    overlay.className = 'workflow-overlay speaker-exit-confirm';
+    const dialog = document.createElement('div');
+    dialog.className = 'workflow-dialog';
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-modal', 'true');
+    const question = document.createElement('h2');
+    question.textContent = options.exitQuestion ?? 'End the presentation?';
+    dialog.setAttribute('aria-label', question.textContent);
+    const actions = document.createElement('div');
+    actions.className = 'workflow-actions';
+    const keep = document.createElement('button');
+    keep.textContent = 'Continue';
+    keep.addEventListener('click', closeExitConfirm);
+    const confirm = document.createElement('button');
+    confirm.className = 'danger';
+    confirm.textContent = end.textContent;
+    confirm.addEventListener('click', () => {
+      closeExitConfirm();
+      onCommand({ type: 'exit' });
+    });
+    actions.append(keep, confirm);
+    const hint = document.createElement('p');
+    hint.className = 'speaker-exit-hint';
+    hint.textContent = 'Esc to continue';
+    dialog.append(question, hint, actions);
+    overlay.append(dialog);
+    overlay.addEventListener('pointerdown', (event) => {
+      if (event.target === overlay) closeExitConfirm();
+    });
+    // Its own keys: arrows and Tab move between its two buttons; Enter and Space
+    // press the focused one, natively. Escape, and the rest, are bindSpeakerKeys'.
+    overlay.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      (document.activeElement === confirm ? keep : confirm).focus();
+    });
+    document.body.append(overlay);
+    exitConfirm = overlay;
+    // End show has focus: Escape showed the wish to leave, Enter confirms it.
+    confirm.focus();
+  };
   if (swap.isConnected) swap.addEventListener('click', send({ type: 'swapDisplays' }));
 
   tick();
@@ -779,7 +843,11 @@ export function createSpeakerView(options: SpeakerViewOptions): SpeakerView {
     toggleMagnifier,
     isMagnifierOn: () => magnifierOn,
     resizeMagnifier,
+    confirmExit,
+    isExitConfirmOpen: () => exitConfirm !== null,
+    closeExitConfirm,
     destroy() {
+      closeExitConfirm();
       commitNotes();
       clearInterval(clock);
       // A view going away (the show ending, or a role swap) takes its dot off the audience's slide.
@@ -812,10 +880,20 @@ export function bindSpeakerKeys(
   target: Window | HTMLElement,
   onCommand: (command: PresentationCommand) => void,
   overview?: Pick<SpeakerView, 'toggleOverview' | 'toggleGrid' | 'closeOverview' | 'isOverviewOpen' | 'isGridOpen'>
-    & Partial<Pick<SpeakerView, 'toggleLaser' | 'toggleMagnifier' | 'isMagnifierOn' | 'resizeMagnifier'>>,
+    & Partial<Pick<SpeakerView, 'toggleLaser' | 'toggleMagnifier' | 'isMagnifierOn' | 'resizeMagnifier'
+      | 'confirmExit' | 'isExitConfirmOpen' | 'closeExitConfirm'>>,
 ): () => void {
   const onKey = (event: Event) => {
     const { key, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
+    if (overview?.isExitConfirmOpen?.()) {
+      // Modal: Escape cancels; the dialog handles its own keys (moving between
+      // its buttons, pressing one); every other key does nothing until it closes.
+      if (key === 'Escape') {
+        overview.closeExitConfirm?.();
+        event.preventDefault();
+      }
+      return;
+    }
     if (overview?.isGridOpen() && !['Escape', 'o', 'O', 'g', 'G'].includes(key)) return;
     const onControl = (event.target as HTMLElement | null)?.closest?.('button, input, select, textarea, [contenteditable]');
     if (onControl && (key === 'Enter' || key === ' ')) return;
@@ -841,9 +919,12 @@ export function bindSpeakerKeys(
       // either is the browser's own zoom.
       overview.resizeMagnifier?.(key === '-' ? -1 : 1);
     } else if (key === 'Escape') {
-      // Escape ends the show even with the rail open, as it does without it;
-      // only the full-screen grid, a dialog over everything, closes first.
-      if (!(overview?.isGridOpen() && overview.closeOverview())) onCommand({ type: 'exit' });
+      // Escape asks to end the show, even with the rail open; only the
+      // full-screen grid, a dialog over everything, closes first. A shell with
+      // no view to ask in ends it at once.
+      if (overview?.isGridOpen() && overview.closeOverview()) return void event.preventDefault();
+      if (overview?.confirmExit) overview.confirmExit();
+      else onCommand({ type: 'exit' });
     } else if (videoRateChangeForKey(key)) {
       onCommand({ type: 'videoRate', change: videoRateChangeForKey(key)! });
     } else {

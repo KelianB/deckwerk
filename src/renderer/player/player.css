@@ -267,3 +267,36 @@
   pointer-events: none;
 }
 .magnifier-frame[hidden] { display: none; }
+
+/* Escape's ask on the slides themselves (exitPrompt.ts): a small corner prompt,
+   discreet on a projector or a shared screen. Dark like the app's chrome, which
+   the slides page does not load. */
+.exit-prompt {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483001;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 6px;
+  background: rgb(20 20 24 / 88%);
+  color: #e4e4e7;
+  font: 13px/1.3 system-ui, sans-serif;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+.exit-prompt[hidden] { display: none; }
+.exit-prompt button {
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 8%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.exit-prompt button:hover { background: rgb(255 255 255 / 16%); }
+/* Which button Enter presses is always shown, mouse or keyboard. */
+.exit-prompt button:focus { outline: 2px solid #0588ff; outline-offset: 1px; }

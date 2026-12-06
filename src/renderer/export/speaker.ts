@@ -63,6 +63,8 @@ export function mountExportSpeakerWindow(root: HTMLElement, deck: Deck): boolean
     onCommand: send,
     canSwapDisplays: false,
     endLabel: 'Close Speaker View',
+    // Its exit closes this window only; the presentation keeps running.
+    exitQuestion: 'Close Speaker View?',
   });
   speaker.setDeck(deck);
   const notes = root.querySelector<HTMLTextAreaElement>('.speaker-notes');

@@ -528,7 +528,10 @@ the participant id.
   the two windows in place, for when the wrong one ended up on the projector; a
   browser cannot move a window between displays, so swapping roles is the
   equivalent of the desktop's "Switch displays". Closing or ending either
-  surface ends the show on both. Speaker View needs pop-ups allowed for the
+  surface ends the show on both. `Esc` in Speaker View asks first ("End the
+  presentation?"): `Enter` presses the highlighted choice (**End show** at
+  first; the arrows move between the two), and `Esc` again or **Continue**
+  carries on. Speaker View needs pop-ups allowed for the
   site; if the second window is refused, Present falls back to presenting in
   this tab and says why.
 - **Present with a second screen** (Chrome and Edge, through the Window

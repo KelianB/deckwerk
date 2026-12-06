@@ -52,6 +52,10 @@ export const IPC = {
   presentCommand: 'present:command',
   presentState: 'present:state',
   presentNotesEdit: 'present:notesEdit',
+  /** Escape in the slides window: Speaker View asks, when there is one (answers whether it does). */
+  presentExitRequest: 'present:exitRequest',
+  /** To Speaker View: ask whether to end the show. */
+  presentConfirmExit: 'present:confirmExit',
   /** The show ended; carries the slide index it was on, for the editor to land on. */
   presentEnded: 'present:ended',
   trimOpen: 'trim:open',

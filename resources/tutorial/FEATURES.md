@@ -139,8 +139,8 @@ Select an object, open the **Build** tab, click **Add animation**, and set the
 **Effect** under **Selected build** to **Pop in**. It has **Starts at** (the size
 it begins at, e.g. 60 %), **Overshoot** (how far it grows past full size, e.g.
 106 %), its **Duration** and when it **Starts** (On click, After previous). Type a value
-and press Return. Present (top right) and press → to see it; Esc returns to the
-editor.
+and press Return. Present (top right) and press → to see it; Esc, then Return,
+returns to the editor.
 
 ## Builds and animations {#builds}
 
@@ -282,7 +282,9 @@ Where: ▾ beside Present (top right) → Present in Speaker View
 Speaker View shows the current and next slide with notes. Press **O** or click
 **Slides** for a thumbnail rail beside the slide (click one to jump to it);
 press **G** or click **All slides** for a grid of every slide (Escape closes
-it). Escape ends the presentation, even with the rail open.
+it). Escape asks whether to end the presentation, even with the rail open:
+Return presses the highlighted choice (**End show** at first; the arrows move
+between the two), and Escape again or **Continue** carries on.
 
 ## Geometry: position, size, rotation and flip {#geometry}
 
@@ -471,11 +473,13 @@ Where: Present (top right)
 first to present only those. Next: → ↓ Space PageDown Return or a click;
 previous: ← ↑ PageUp Backspace or a right-click; Home: first slide; B blanks the
 screen (B again restores it); > / ] faster video, < / [ slower, = normal; Esc
-ends. Hidden slides are skipped and links open when clicked. With two displays
+asks first (in Speaker View when it is open, else in a corner of the slides):
+Return presses the highlighted choice, **End show** at first, and Esc again
+carries on. Hidden slides are skipped and links open when clicked. With two displays
 the audience goes to the second and Speaker View opens on yours; **▾ → Present
 in Speaker View** forces Speaker View on one screen. **▾ → Present in a window**
-opens the slides and Speaker View as ordinary windows on one screen, so the
-slides window can be shared in a video call; **Swap windows** in Speaker View
+opens the slides and Speaker View as ordinary windows on one screen, for
+instance to share the slides window in a video call; **Swap windows** in Speaker View
 trades their places and sizes. Any USB or Bluetooth
 presentation clicker works (it sends these keys).
 

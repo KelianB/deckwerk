@@ -217,11 +217,18 @@ describe.skipIf(!electronBinary || process.platform === 'win32')('leaving a desk
       (ids) => ids.length === 1 && ids[0] === 't3',
     );
 
-    // Escape closes the audience window on key-down, so a key-up has no window
-    // left to reach: send the press alone, and let the connection close under it.
+    // Escape asks first: with no Speaker View, a prompt in the slides' corner.
+    await audience.key('Escape', ESCAPE);
+    await eventually(
+      async () => audience!.evaluate<boolean>(`document.querySelector('.exit-prompt')?.hidden === false`),
+      'the first Escape did not ask before ending the show',
+    );
+    // Enter confirms its default, End show, closing the audience window on
+    // key-down, so a key-up has no window left to reach: send the press alone,
+    // and let the connection close under it.
     await audience.call('Input.dispatchKeyEvent', {
-      type: 'keyDown', key: 'Escape', code: 'Escape',
-      windowsVirtualKeyCode: ESCAPE, nativeVirtualKeyCode: ESCAPE,
+      type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r',
+      windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
     }).catch((error: Error) => {
       if (!error.message.includes('connection closed')) throw error;
     });
