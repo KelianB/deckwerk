@@ -282,9 +282,12 @@ Where: ▾ beside Present (top right) → Present in Speaker View
 Speaker View shows the current and next slide with notes. Press **O** or click
 **Slides** for a thumbnail rail beside the slide (click one to jump to it);
 press **G** or click **All slides** for a grid of every slide (Escape closes
-it). Escape asks whether to end the presentation, even with the rail open:
-Return presses the highlighted choice (**End show** at first; the arrows move
-between the two), and Escape again or **Continue** carries on.
+it). **Laser pointer** (L) shows a dot to the audience where you point on the
+current slide; **Magnifier** (M) fills their screen with the area under the
+pointer (+ and − zoom in and out). Escape turns either off; otherwise it asks
+whether to end the presentation, even with the rail open: Return presses the
+highlighted choice (**End show** at first; the arrows move between the two),
+and Escape again or **Continue** carries on.
 
 ## Geometry: position, size, rotation and flip {#geometry}
 

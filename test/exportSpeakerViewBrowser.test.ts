@@ -554,7 +554,12 @@ it('takes the laser and the magnifier off the presentation when Speaker View clo
     await speaker.key('m', 77);
     await eventually(magnified, 'the magnifier did not reach the presentation');
 
-    // Escape asks first, in the export's own words, with its button focused.
+    // Escape first puts both tools away, on the presentation too.
+    await speaker.key('Escape', 27);
+    await eventually(async () => !(await dotShown()), 'Escape left the laser on the presentation');
+    await eventually(async () => !(await magnified()), 'Escape left the presentation magnified');
+
+    // Then Escape asks, in the export's own words, with its button focused.
     const dialogState = () => speaker.evaluate<{ question: string | null; focused: string | null }>(`({
       question: document.querySelector('.speaker-exit-confirm h2')?.textContent ?? null,
       focused: document.activeElement?.closest('.speaker-exit-confirm') ? document.activeElement.textContent : null,
@@ -566,17 +571,18 @@ it('takes the laser and the magnifier off the presentation when Speaker View clo
     expect((await dialogState()).focused).toBe('Continue');
     await speaker.key('Enter', 13);
     expect(await dialogState()).toEqual({ question: null, focused: null });
-    // Escape again, then Enter on the default closes Speaker View with the
-    // pointer still on the slide. Key-down alone for that one: the window is
-    // gone before a key-up could reach it.
-    await speaker.key('Escape', 27);
-    await speaker.call('Input.dispatchKeyEvent', {
-      type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
-    }).catch(() => undefined);
+    // With both tools on again, Speaker View's own button closes it, the
+    // pointer still on the slide (Escape would put the tools away first). The
+    // window may be gone before the click's evaluation answers.
+    await speaker.key('l', 76);
+    await eventually(dotShown, 'the laser did not come back');
+    await speaker.key('m', 77);
+    await eventually(magnified, 'the magnifier did not come back');
+    await speaker.evaluate(`document.querySelector('.speaker-end').click()`).catch(() => undefined);
     await eventually(async () => {
       const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json() as Array<{ url: string }>;
       return targets.every((target) => !target.url.startsWith(`${url}#speaker=`));
-    }, 'Escape did not close Speaker View');
+    }, 'Close Speaker View did not close it');
     await eventually(async () => !(await dotShown()), 'closing Speaker View left the laser on the presentation');
     await eventually(async () => !(await magnified()), 'closing Speaker View left the presentation magnified');
   } finally {

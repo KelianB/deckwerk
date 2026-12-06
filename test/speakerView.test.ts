@@ -932,6 +932,24 @@ describe('speaker view', () => {
     view.destroy();
   });
 
+  it('turns off the laser pointer and the magnifier on Escape before asking to end the show', () => {
+    const view = open();
+    view.setDeck(deckOf(['Intro', 'Method']));
+    const unbind = bindSpeakerKeys(window, (command) => commands.push(command), view);
+    const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    view.toggleLaser();
+    view.toggleMagnifier();
+    escape();
+    expect(view.isLaserOn()).toBe(false);
+    expect(view.isMagnifierOn()).toBe(false);
+    expect(view.isExitConfirmOpen()).toBe(false);
+    escape();
+    expect(view.isExitConfirmOpen()).toBe(true);
+    view.closeExitConfirm();
+    unbind();
+    view.destroy();
+  });
+
   it('asks before Escape ends the show, in a modal dialog: Enter ends, Escape cancels, arrows choose', () => {
     const view = open();
     view.setDeck(deckOf(['Intro', 'Method']));

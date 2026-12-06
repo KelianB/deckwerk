@@ -888,7 +888,7 @@ export function bindSpeakerKeys(
   target: Window | HTMLElement,
   onCommand: (command: PresentationCommand) => void,
   overview?: Pick<SpeakerView, 'toggleOverview' | 'toggleGrid' | 'closeOverview' | 'isOverviewOpen' | 'isGridOpen'>
-    & Partial<Pick<SpeakerView, 'toggleLaser' | 'toggleMagnifier' | 'isMagnifierOn' | 'resizeMagnifier'
+    & Partial<Pick<SpeakerView, 'toggleLaser' | 'isLaserOn' | 'toggleMagnifier' | 'isMagnifierOn' | 'resizeMagnifier'
       | 'confirmExit' | 'isExitConfirmOpen' | 'closeExitConfirm'>>,
 ): () => void {
   const onKey = (event: Event) => {
@@ -927,10 +927,15 @@ export function bindSpeakerKeys(
       // either is the browser's own zoom.
       overview.resizeMagnifier?.(key === '-' ? -1 : 1);
     } else if (key === 'Escape') {
-      // Escape asks to end the show, even with the rail open; only the
-      // full-screen grid, a dialog over everything, closes first. A shell with
-      // no view to ask in ends it at once.
+      // Escape asks to end the show, even with the rail open; the full-screen
+      // grid, a dialog over everything, closes first, then the laser pointer
+      // and the magnifier turn off. A shell with no view to ask in ends it at once.
       if (overview?.isGridOpen() && overview.closeOverview()) return void event.preventDefault();
+      const laserOn = overview?.isLaserOn?.();
+      const magnifierOn = overview?.isMagnifierOn?.();
+      if (laserOn) overview!.toggleLaser!();
+      if (magnifierOn) overview!.toggleMagnifier!();
+      if (laserOn || magnifierOn) return void event.preventDefault();
       if (overview?.confirmExit) overview.confirmExit();
       else onCommand({ type: 'exit' });
     } else if (videoRateChangeForKey(key)) {
