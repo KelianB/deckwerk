@@ -67,7 +67,11 @@ function unzoom(stage: HTMLElement): void {
  * stage as drawn, so it must follow the zoom, whichever command came first.
  */
 export function createStageMagnifier(stage: () => HTMLElement | null, onPlaced?: () => void): Magnifier {
+  /** The view last received, and the one drawn, which eases toward it. */
+  let target: MagnifierView | null = null;
   let shown: MagnifierView | null = null;
+  let frame = 0;
+  let lastFrameAt = 0;
   let zoomed: HTMLElement | null = null;
 
   const place = (): void => {
@@ -101,18 +105,55 @@ export function createStageMagnifier(stage: () => HTMLElement | null, onPlaced?:
   };
   window.addEventListener('resize', place);
 
+  // A low-pass filter on the view: one pixel of the presenter's mouse is many
+  // on a magnified slide, so the view glides toward each position instead of
+  // jumping. Each frame closes 1 − e^(−dt/τ) of the gap, the same feel at any
+  // frame rate; τ grows with the zoom, as the jumps do.
+  const step = (now: number): void => {
+    if (!shown || !target) return;
+    // A frame's timestamp is when it began, which can precede the show() that asked for it.
+    const elapsed = Math.max(0, now - lastFrameAt);
+    const eased = 1 - Math.exp(-elapsed / smoothingTime(shown.zoom));
+    lastFrameAt = now;
+    const toward = (from: number, to: number): number => from + (to - from) * eased;
+    const next = { x: toward(shown.x, target.x), y: toward(shown.y, target.y), zoom: toward(shown.zoom, target.zoom) };
+    const settled = Math.abs(next.x - target.x) < 1e-4 && Math.abs(next.y - target.y) < 1e-4
+      && Math.abs(next.zoom - target.zoom) < 1e-3;
+    shown = settled ? target : next;
+    frame = settled ? 0 : requestAnimationFrame(step);
+    place();
+  };
+  const stopEasing = (): void => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
+
   return {
     show(view) {
-      shown = validMagnifierView(view);
+      target = validMagnifierView(view);
+      if (!target || !shown) {
+        // Turning on starts at the pointer, and turning off is at once: only moves glide.
+        stopEasing();
+        shown = target;
+      } else if (!frame) {
+        lastFrameAt = performance.now();
+        frame = requestAnimationFrame(step);
+      }
       place();
     },
     refresh: place,
     destroy() {
       window.removeEventListener('resize', place);
+      stopEasing();
       shown = null;
       place();
     },
   };
+}
+
+/** The filter's time constant at a zoom: ~62 ms at ×2, ~150 ms at ×10. */
+function smoothingTime(zoom: number): number {
+  return 40 + 11 * zoom;
 }
 
 /** Speaker View's side: a frame over its preview round the area the audience sees. */

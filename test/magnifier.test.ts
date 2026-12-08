@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createMagnifierFrame,
   createStageMagnifier,
@@ -80,6 +80,42 @@ describe('magnifier', () => {
     expect(stage.style.translate).toBe('');
     expect(stage.style.clipPath).toBe('');
     magnifier.destroy();
+  });
+
+  it('glides to a new position or zoom rather than jumping, but turns on and off at once', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      // A 1920×1080 canvas fitted at 0.5.
+      const stage = playerStage({ w: 1920, h: 1080 }, () => rect(0, 0, 960, 540));
+      const magnifier = createStageMagnifier(() => stage);
+      const zoom = () => Number(stage.style.scale);
+      /** The x the view is centred on, as a fraction of the slide. */
+      const centreX = () => (960 - translateOf(stage)[0] / 0.5) / zoom() / 1920;
+
+      magnifier.show({ x: 0.3, y: 0.5, zoom: 2 });
+      expect(centreX()).toBeCloseTo(0.3, 6);
+
+      magnifier.show({ x: 0.6, y: 0.5, zoom: 2 });
+      expect(centreX()).toBeCloseTo(0.3, 6);
+      vi.advanceTimersByTime(16);
+      expect(centreX()).toBeGreaterThan(0.3);
+      expect(centreX()).toBeLessThan(0.6);
+      vi.advanceTimersByTime(2000);
+      expect(centreX()).toBe(0.6);
+
+      magnifier.show({ x: 0.6, y: 0.5, zoom: 4 });
+      vi.advanceTimersByTime(16);
+      expect(zoom()).toBeGreaterThan(2);
+      expect(zoom()).toBeLessThan(4);
+      vi.advanceTimersByTime(2000);
+      expect(zoom()).toBe(4);
+
+      magnifier.show(null);
+      expect(stage.style.scale).toBe('');
+      magnifier.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves a stage the player replaced as it was, and clears its zoom when destroyed', () => {

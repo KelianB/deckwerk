@@ -284,7 +284,8 @@ Speaker View shows the current and next slide with notes. Press **O** or click
 press **G** or click **All slides** for a grid of every slide (Escape closes
 it). **Laser pointer** (L) shows a dot to the audience where you point on the
 current slide; **Magnifier** (M) fills their screen with the area under the
-pointer (+ and − zoom in and out). Escape turns either off; otherwise it asks
+pointer (+ and − zoom in and out), gliding after it so a high zoom does not
+jitter. Escape turns either off; otherwise it asks
 whether to end the presentation, even with the rail open: Return presses the
 highlighted choice (**End show** at first; the arrows move between the two),
 and Escape again or **Continue** carries on.
