@@ -58,6 +58,33 @@ describe('Build panel interactions', () => {
     expect(store.history()[0].label).toBe('Reorder build animations');
   });
 
+  it('keeps the control in use when the store emits without a change, as autosave does', () => {
+    const deck = emptyDeck('Build');
+    deck.slides[0].elements.push(
+      { id: 'a', type: 'text', x: 0, y: 0, w: 100, h: 50, rot: 0, z: 1,
+        opacity: 1, class: [], style: {}, html: 'A', align: 'left', valign: 'top' },
+    );
+    deck.slides[0].timeline.push(
+      { id: 't-1', trigger: { on: 'click', ref: null, delay: 0 },
+        action: { type: 'appear', target: 'a', value: 'dissolve', duration: 500 } },
+    );
+    const store = new EditorStore(deck, '/tmp/build');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    new TimelinePanel(host, store);
+    store.select(['a']);
+    const field = host.querySelector<HTMLInputElement>('.build-duration')!;
+    field.focus();
+
+    store.markClean();
+    expect(field.isConnected).toBe(true);
+    expect(document.activeElement).toBe(field);
+
+    // A real edit still redraws.
+    store.commit((d) => { d.slides[0].timeline[0].trigger.delay = 200; }, { label: 'edit' });
+    expect(field.isConnected).toBe(false);
+  });
+
   it('binds each card to one element with a number matching the canvas badge', () => {
     const deck = emptyDeck('Build');
     deck.slides[0].elements.push(

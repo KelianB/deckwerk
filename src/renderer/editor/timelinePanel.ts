@@ -1,4 +1,4 @@
-import type { Slide, TimelineEntry } from '@shared/deck.js';
+import type { Deck, Slide, TimelineEntry } from '@shared/deck.js';
 import { makeId } from '@shared/geometry.js';
 import {
   DEFAULT_BLUR_DURATION,
@@ -164,6 +164,9 @@ export class TimelinePanel {
   /** The row to give focus once the panel is drawn again (after a keyboard delete). */
   private focusAfterRender: string | null = null;
   private stale = false;
+  private drawnSlideId: string | undefined;
+  /** What the panel was last drawn from, so a store emit that changed none of it is skipped. */
+  private drawnFrom: { deck: Deck; selection: ReadonlySet<string>; slideIndex: number; codeLines: string } | null = null;
   /** Lights up objects on the slide while their builds are pointed at here. */
   private highlightObjects: (elementIds: string[] | null) => void;
   /** Whether this panel is lighting objects up now, so a redraw can let go. */
@@ -181,6 +184,10 @@ export class TimelinePanel {
     this.highlightObjects = highlightObjects;
     preview?.onChange(() => this.syncPreviewButtons());
     store.subscribe(() => {
+      // The store also emits for bookkeeping (autosave's markClean among
+      // them). Rebuilding then, about a second after every edit, replaced the
+      // control in use: an open menu, a field being typed in, a row being dragged.
+      if (this.drawnFrom && !this.drawnFromChanged()) return;
       if (this.host.hidden) {
         this.stale = true;
         return;
@@ -201,7 +208,15 @@ export class TimelinePanel {
     const focused = active instanceof HTMLElement && this.host.contains(active)
       ? active.closest<HTMLElement>('.build-overview-row')?.dataset.entryId ?? null
       : null;
+    // The panel is emptied before it is drawn again, and a layout in between
+    // (clearing the highlight of the row under the pointer) scrolls it to the
+    // top: picking a build far down took it out of view. Keep it where it was,
+    // as the build order's own list is, unless the slide changed.
+    const slideId = this.store.slide?.id;
+    const panelScroll = slideId === this.drawnSlideId ? this.host.scrollTop : 0;
     this.renderPanel();
+    this.drawnSlideId = slideId;
+    this.host.scrollTop = panelScroll;
     const refocus = this.focusAfterRender ?? focused;
     this.focusAfterRender = null;
     if (refocus) {
@@ -210,8 +225,22 @@ export class TimelinePanel {
     }
   }
 
+  /** The deck, selection, slide and picked code lines the panel draws; the store replaces each on a change. */
+  private currentSources(): NonNullable<TimelinePanel['drawnFrom']> {
+    const { deck, selection, slideIndex } = this.store.get();
+    return { deck, selection, slideIndex, codeLines: JSON.stringify(this.store.codeLineSelection()) };
+  }
+
+  private drawnFromChanged(): boolean {
+    const now = this.currentSources();
+    const drawn = this.drawnFrom!;
+    return now.deck !== drawn.deck || now.selection !== drawn.selection
+      || now.slideIndex !== drawn.slideIndex || now.codeLines !== drawn.codeLines;
+  }
+
   private renderPanel(): void {
     this.stale = false;
+    this.drawnFrom = this.currentSources();
     this.overviewOrder = [];
     const slide = this.store.slide;
     // Every render draws a new list; keep it scrolled where it was, so
