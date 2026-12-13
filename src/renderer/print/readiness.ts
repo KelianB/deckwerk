@@ -186,7 +186,8 @@ async function replaceWithStill(video: HTMLVideoElement, url: string): Promise<b
   // asset that only has to be read.
   await Promise.race([eventOrTimeout(image, 'load', 30_000), eventOrTimeout(image, 'error', 30_000)]);
   if (!image.naturalWidth) return false;
-  await image.decode().catch(() => {});
+  // No decode() here: printing decodes the image itself, and in the desktop's
+  // hidden window, which gets no compositor frames, each call stalls about 2 s.
   video.replaceWith(image);
   return true;
 }
